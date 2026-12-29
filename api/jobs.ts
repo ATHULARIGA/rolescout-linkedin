@@ -1,6 +1,16 @@
 import { classifyContract, filterAndSortFreshJobs } from '../src/lib/jobs.js';
 import type { FreshJobItem, FreshJobsResponse, TimeFilter } from '../src/lib/types.js';
 
+const CORS_HEADERS: Record<string, string> = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Methods': 'GET, OPTIONS',
+  'Access-Control-Allow-Headers': 'Content-Type, x-rapidapi-key',
+};
+
+export function OPTIONS(): Response {
+  return new Response(null, { status: 204, headers: CORS_HEADERS });
+}
+
 function parseWindow(raw: string | null): TimeFilter {
   if (raw === '1h' || raw === '12h' || raw === '24h') return raw;
   return '24h';
@@ -203,7 +213,7 @@ export async function GET(request: Request): Promise<Response> {
       if (sources.length === 0) {
         return Response.json(
           { ok: false, error: 'Public job feeds are temporarily unavailable. Please retry.' } satisfies Partial<FreshJobsResponse>,
-          { status: 502 },
+          { status: 502, headers: CORS_HEADERS },
         );
       }
       notice =
@@ -230,6 +240,7 @@ export async function GET(request: Request): Promise<Response> {
 
     return Response.json(payload, {
       headers: {
+        ...CORS_HEADERS,
         'Cache-Control':
           !useJSearch && !headerKey
             ? 's-maxage=60, stale-while-revalidate=120'
@@ -239,6 +250,6 @@ export async function GET(request: Request): Promise<Response> {
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Failed to load fresh jobs.';
     console.error('[api/jobs]', message);
-    return Response.json({ ok: false, error: message }, { status: 502 });
+    return Response.json({ ok: false, error: message }, { status: 502, headers: CORS_HEADERS });
   }
 }
