@@ -26,6 +26,7 @@ import {
   getTimeFilterLabel,
   openMultipleUrls,
   openUrlInNewTab,
+  timeFilterToMaxHours,
 } from '../lib/linkedin';
 import type {
   EmploymentType,
@@ -138,7 +139,7 @@ export function SearchTab({
         ? buildLinkedInPostsUrl(title, prefs)
         : buildLinkedInJobsUrl(title, prefs),
     );
-    const isExt = openMultipleUrls(urls);
+    const isExt = openMultipleUrls(urls, timeFilterToMaxHours(prefs.timeFilter));
     onNotify(
       isExt
         ? `Opened ${urls.length} ${kind === 'posts' ? 'Posts' : 'Jobs'} tabs`
@@ -620,6 +621,8 @@ export function SearchTab({
                               onClick={() =>
                                 openUrlInNewTab(
                                   buildLinkedInPostsUrl(role.title, prefs),
+                                  true,
+                                  timeFilterToMaxHours(prefs.timeFilter),
                                 )
                               }
                               className="rounded-md bg-[#1d5fd6] px-2.5 py-1 text-[11.5px] font-semibold text-white transition hover:bg-[#174db0]"
@@ -631,6 +634,8 @@ export function SearchTab({
                               onClick={() =>
                                 openUrlInNewTab(
                                   buildLinkedInJobsUrl(role.title, prefs),
+                                  true,
+                                  timeFilterToMaxHours(prefs.timeFilter),
                                 )
                               }
                               className="rounded-md bg-[#107c41] px-2.5 py-1 text-[11.5px] font-semibold text-white transition hover:bg-[#0c6233]"

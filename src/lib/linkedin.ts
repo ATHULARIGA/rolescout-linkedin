@@ -204,7 +204,33 @@ export function buildJobBoardUrl(
   return `https://wellfound.com/jobs?${params.toString()}`;
 }
 
-export function openUrlInNewTab(url: string, active = true): void {
+export function timeFilterToMaxHours(time: TimeFilter): number | null {
+  if (time === '1h') return 1;
+  if (time === '12h') return 12;
+  return null;
+}
+
+export function openUrlInNewTab(
+  url: string,
+  active = true,
+  maxHours?: number | null,
+): void {
+  if (typeof chrome !== 'undefined' && chrome.runtime?.sendMessage && chrome.tabs?.create) {
+    chrome.runtime.sendMessage(
+      {
+        type: 'OPEN_FILTERED_TAB',
+        url,
+        active,
+        maxHours: maxHours ?? null,
+      },
+      (res) => {
+        if (chrome.runtime.lastError || !res?.ok) {
+          chrome.tabs.create({ url, active });
+        }
+      },
+    );
+    return;
+  }
   if (typeof chrome !== 'undefined' && chrome.tabs?.create) {
     chrome.tabs.create({ url, active });
     return;
@@ -212,10 +238,13 @@ export function openUrlInNewTab(url: string, active = true): void {
   window.open(url, '_blank', 'noopener,noreferrer');
 }
 
-export function openMultipleUrls(urls: string[]): boolean {
+export function openMultipleUrls(
+  urls: string[],
+  maxHours?: number | null,
+): boolean {
   const isExt = typeof chrome !== 'undefined' && Boolean(chrome.tabs?.create);
   urls.forEach((url, index) => {
-    openUrlInNewTab(url, index === 0);
+    openUrlInNewTab(url, index === 0, maxHours);
   });
   return isExt;
 }

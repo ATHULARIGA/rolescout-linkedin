@@ -104,7 +104,26 @@ export interface OpenSidePanelRequest {
   windowId?: number;
 }
 
-export type WorkerRequest = OpenSidePanelRequest;
+export interface OpenFilteredTabRequest {
+  type: 'OPEN_FILTERED_TAB';
+  url: string;
+  active?: boolean;
+  maxHours?: number | null;
+}
+
+export interface GetTabFilterRequest {
+  type: 'GET_TAB_FILTER';
+}
+
+export interface ClearTabFilterRequest {
+  type: 'CLEAR_TAB_FILTER';
+}
+
+export type WorkerRequest =
+  | OpenSidePanelRequest
+  | OpenFilteredTabRequest
+  | GetTabFilterRequest
+  | ClearTabFilterRequest;
 
 export interface WorkerResponse<T = unknown> {
   ok: boolean;
