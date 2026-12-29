@@ -1,5 +1,4 @@
 import type {
-  DetectedProfile,
   ExtensionSettings,
   JobCategory,
   MessageTemplate,
@@ -18,13 +17,6 @@ export const DEFAULT_SEARCH_PREFS: SearchPreferences = {
 };
 
 export const DEFAULT_SETTINGS: ExtensionSettings = {
-  provider: 'demo',
-  apiKeys: {
-    hunter: '',
-    apollo: '',
-    pdl: '',
-  },
-  revealPersonalEmails: false,
   jobsApiKey: '',
   sender: {
     name: '',
@@ -287,42 +279,3 @@ export const TEMPLATE_VARIABLES = [
   { key: 'senderName', label: 'Your Name' },
   { key: 'senderContact', label: 'Your Email / Phone' },
 ] as const;
-
-export const DEMO_PROFILES: DetectedProfile[] = [
-  {
-    id: 'demo-priya-sharma',
-    fullName: 'Priya Sharma',
-    firstName: 'Priya',
-    lastName: 'Sharma',
-    title: 'Staff Java & Spring Boot Engineer',
-    company: 'Stripe',
-    companyDomain: 'stripe.com',
-    location: 'Seattle, WA',
-    linkedinUrl: 'https://www.linkedin.com/in/priya-sharma-demo',
-    avatarInitials: 'PS',
-  },
-  {
-    id: 'demo-marcus-chen',
-    fullName: 'Marcus Chen',
-    firstName: 'Marcus',
-    lastName: 'Chen',
-    title: 'Principal Cloud & Kubernetes Architect',
-    company: 'Datadog',
-    companyDomain: 'datadoghq.com',
-    location: 'New York, NY',
-    linkedinUrl: 'https://www.linkedin.com/in/marcus-chen-demo',
-    avatarInitials: 'MC',
-  },
-  {
-    id: 'demo-elena-rostova',
-    fullName: 'Elena Rostova',
-    firstName: 'Elena',
-    lastName: 'Rostova',
-    title: 'Lead Technical Recruiter — Data & AI',
-    company: 'Snowflake',
-    companyDomain: 'snowflake.com',
-    location: 'San Mateo, CA',
-    linkedinUrl: 'https://www.linkedin.com/in/elena-rostova-demo',
-    avatarInitials: 'ER',
-  },
-];

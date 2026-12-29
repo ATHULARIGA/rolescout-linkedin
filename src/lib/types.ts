@@ -1,9 +1,7 @@
 export type EmploymentType = 'contract' | 'full_time';
 export type TimeFilter = '1h' | '12h' | '24h';
 export type WorkMode = 'any' | 'remote' | 'hybrid' | 'onsite';
-export type EnrichmentProvider = 'demo' | 'hunter' | 'apollo' | 'pdl';
-export type ContactStatus = 'new' | 'contacted' | 'replied' | 'archived';
-export type MainTab = 'search' | 'jobs' | 'templates' | 'contacts';
+export type MainTab = 'search' | 'jobs' | 'templates';
 
 export interface FreshJobItem {
   id: string;
@@ -84,70 +82,9 @@ export interface SenderProfile {
   contact: string;
 }
 
-export interface ProviderKeys {
-  hunter: string;
-  apollo: string;
-  pdl: string;
-}
-
 export interface ExtensionSettings {
-  provider: EnrichmentProvider;
-  apiKeys: ProviderKeys;
-  revealPersonalEmails: boolean;
   jobsApiKey?: string;
   sender: SenderProfile;
-}
-
-export interface DetectedProfile {
-  id: string;
-  fullName: string;
-  firstName: string;
-  lastName: string;
-  title: string;
-  company: string;
-  companyDomain?: string;
-  location: string;
-  linkedinUrl: string;
-  avatarUrl?: string;
-  avatarInitials: string;
-}
-
-export interface EnrichedEmail {
-  address: string;
-  type: 'work' | 'personal' | 'unknown';
-  status: 'verified' | 'likely' | 'unverified' | 'demo';
-  confidence?: number;
-}
-
-export interface EnrichmentResult {
-  provider: EnrichmentProvider;
-  isDemo: boolean;
-  emails: EnrichedEmail[];
-  phones: string[];
-  companyDomain?: string;
-  companyName?: string;
-  jobTitle?: string;
-  location?: string;
-  creditsNote?: string;
-  revealedAt: string;
-}
-
-export interface SavedContact extends DetectedProfile {
-  enrichment?: EnrichmentResult;
-  status: ContactStatus;
-  notes: string;
-  savedAt: string;
-}
-
-export type LinkedInPageKind = 'profile' | 'search' | 'unsupported';
-
-export interface PageDetectionResponse {
-  pageKind: LinkedInPageKind;
-  url: string;
-  pageTitle: string;
-  profiles: DetectedProfile[];
-  detectedAt: string;
-  message?: string;
 }
 
 export interface StorageSchema {
@@ -155,22 +92,6 @@ export interface StorageSchema {
   categories: JobCategory[];
   templates: MessageTemplate[];
   settings: ExtensionSettings;
-  savedContacts: SavedContact[];
-  revealedCache: Record<string, EnrichmentResult>;
-}
-
-export interface EnrichMessageRequest {
-  type: 'ENRICH_PROFILE';
-  profile: DetectedProfile;
-  provider: EnrichmentProvider;
-  apiKey: string;
-  revealPersonalEmails: boolean;
-}
-
-export interface TestKeyMessageRequest {
-  type: 'TEST_PROVIDER_KEY';
-  provider: Exclude<EnrichmentProvider, 'demo'>;
-  apiKey: string;
 }
 
 export interface OpenSidePanelRequest {
@@ -178,14 +99,7 @@ export interface OpenSidePanelRequest {
   windowId?: number;
 }
 
-export interface ContentDetectRequest {
-  type: 'DETECT_LINKEDIN_PAGE';
-}
-
-export type WorkerRequest =
-  | EnrichMessageRequest
-  | TestKeyMessageRequest
-  | OpenSidePanelRequest;
+export type WorkerRequest = OpenSidePanelRequest;
 
 export interface WorkerResponse<T = unknown> {
   ok: boolean;

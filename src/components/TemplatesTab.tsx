@@ -6,13 +6,11 @@ import {
   Plus,
   Sparkles,
   Trash2,
-  UserCheck,
   X,
 } from 'lucide-react';
 import { TEMPLATE_VARIABLES } from '../lib/defaults';
 import { renderTemplate } from '../lib/linkedin';
 import type {
-  DetectedProfile,
   MessageTemplate,
   SenderProfile,
   TemplateChannel,
@@ -22,9 +20,7 @@ interface TemplatesTabProps {
   templates: MessageTemplate[];
   sender: SenderProfile;
   defaultLocation: string;
-  activeProfile: DetectedProfile | null;
   isWebApp?: boolean;
-  onClearActiveProfile: () => void;
   onSaveTemplates: (next: MessageTemplate[]) => void;
   onNotify: (msg: string) => void;
 }
@@ -51,13 +47,13 @@ export function TemplatesTab({
   templates,
   sender,
   defaultLocation,
-  activeProfile,
   isWebApp = false,
-  onClearActiveProfile,
   onSaveTemplates,
   onNotify,
 }: TemplatesTabProps) {
   const [selectedId, setSelectedId] = useState<string>(templates[0]?.id ?? '');
+  const [recipientName, setRecipientName] = useState('');
+  const [recipientCompany, setRecipientCompany] = useState('');
   const [targetRole, setTargetRole] = useState('Java Spring Boot Developer');
   const [copiedPart, setCopiedPart] = useState<'subject' | 'body' | null>(null);
   const [editing, setEditing] = useState<MessageTemplate | null>(null);
@@ -77,12 +73,13 @@ export function TemplatesTab({
   const rendered = useMemo(() => {
     if (!selected) return { subject: '', body: '' };
     return renderTemplate(selected, {
-      profile: activeProfile,
+      recipientName,
+      recipientCompany,
       sender,
       targetRole,
       locationFallback: defaultLocation,
     });
-  }, [selected, activeProfile, sender, targetRole, defaultLocation]);
+  }, [selected, recipientName, recipientCompany, sender, targetRole, defaultLocation]);
 
   const copyText = async (text: string, part: 'subject' | 'body') => {
     try {
@@ -311,40 +308,42 @@ export function TemplatesTab({
           </button>
         </div>
 
-        {/* Auto-fill profile status */}
-        <div
-          className={`flex items-center justify-between gap-2 rounded-lg border px-2.5 py-1.5 text-[11.5px] ${
-            activeProfile
-              ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
-              : 'border-slate-200 bg-slate-50 text-slate-500'
-          }`}
-        >
-          <span className="flex min-w-0 items-center gap-1.5 truncate">
-            <UserCheck className="h-3.5 w-3.5 shrink-0" />
-            {activeProfile ? (
-              <span className="truncate">
-                Personalizing for <strong>{activeProfile.fullName}</strong>
-                {activeProfile.company ? ` @ ${activeProfile.company}` : ''}
-              </span>
-            ) : (
-              <span>
-                {isWebApp
-                  ? 'Select or look up a contact in Contacts to auto-fill'
-                  : 'Open a LinkedIn profile or select a contact to auto-fill'}
-              </span>
-            )}
-          </span>
-          {activeProfile && (
-            <button
-              type="button"
-              onClick={onClearActiveProfile}
-              title="Clear personalized profile"
-              aria-label="Clear personalized profile"
-              className="shrink-0 rounded p-0.5 text-emerald-700 hover:bg-emerald-100"
+        {/* Quick personalization fields */}
+        <div className="grid grid-cols-2 gap-2">
+          <div>
+            <label
+              htmlFor="rs-recipient-name"
+              className="mb-1 block text-[10.5px] font-semibold uppercase tracking-wide text-slate-400"
             >
-              <X className="h-3.5 w-3.5" />
-            </button>
-          )}
+              Recipient Name
+            </label>
+            <input
+              id="rs-recipient-name"
+              name="recipientName"
+              type="text"
+              value={recipientName}
+              onChange={(e) => setRecipientName(e.target.value)}
+              placeholder="e.g. Alex"
+              className="w-full rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-[12px] text-slate-800 outline-none focus:border-[#1d5fd6] focus:bg-white"
+            />
+          </div>
+          <div>
+            <label
+              htmlFor="rs-recipient-company"
+              className="mb-1 block text-[10.5px] font-semibold uppercase tracking-wide text-slate-400"
+            >
+              Company
+            </label>
+            <input
+              id="rs-recipient-company"
+              name="recipientCompany"
+              type="text"
+              value={recipientCompany}
+              onChange={(e) => setRecipientCompany(e.target.value)}
+              placeholder="e.g. Acme Corp"
+              className="w-full rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-[12px] text-slate-800 outline-none focus:border-[#1d5fd6] focus:bg-white"
+            />
+          </div>
         </div>
 
         <div>

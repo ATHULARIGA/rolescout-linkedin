@@ -11,8 +11,6 @@ const STORAGE_KEY_DEFAULTS: StorageSchema = {
   categories: DEFAULT_CATEGORIES,
   templates: DEFAULT_TEMPLATES,
   settings: DEFAULT_SETTINGS,
-  savedContacts: [],
-  revealedCache: {},
 };
 
 function hasChromeStorage(): boolean {
@@ -62,16 +60,12 @@ export async function loadAllState(): Promise<StorageSchema> {
     keys.map(async (k) => [k, await getStoreValue(k)] as const),
   );
   const out = Object.fromEntries(entries) as unknown as StorageSchema;
-  // Ensure newly added default settings fields always exist for upgraded users.
   out.settings = {
-    ...DEFAULT_SETTINGS,
-    ...out.settings,
-    apiKeys: { ...DEFAULT_SETTINGS.apiKeys, ...(out.settings?.apiKeys ?? {}) },
+    jobsApiKey: out.settings?.jobsApiKey ?? '',
     sender: { ...DEFAULT_SETTINGS.sender, ...(out.settings?.sender ?? {}) },
   };
   const savedPrefs = out.searchPrefs ?? DEFAULT_SEARCH_PREFS;
   if ((savedPrefs.prefsVersion ?? 1) < 2) {
-    // Migrate v1 installs to broader LinkedIn defaults while keeping user filters.
     out.searchPrefs = {
       ...DEFAULT_SEARCH_PREFS,
       ...savedPrefs,
@@ -94,22 +88,36 @@ export async function resetDefaults(): Promise<Pick<StorageSchema, 'categories' 
 }
 
 export function exportBackupJson(state: StorageSchema): string {
-  // Never export raw API keys inside casual backup downloads unless user explicitly copies them.
   const sanitized: StorageSchema = {
     ...state,
     settings: {
       ...state.settings,
-      apiKeys: { hunter: '', apollo: '', pdl: '' },
       jobsApiKey: '',
     },
   };
   return JSON.stringify(
     {
-      version: 1,
+      version: 2,
       exportedAt: new Date().toISOString(),
       data: sanitized,
     },
     null,
     2,
   );
+}
+
+export function downloadTextFile(
+  filename: string,
+  content: string,
+  mimeType: string,
+): void {
+  const blob = new Blob([content], { type: mimeType });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }

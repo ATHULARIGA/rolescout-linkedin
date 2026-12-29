@@ -1,32 +1,23 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Coins, Download, PanelRightOpen, Settings } from 'lucide-react';
-import { ContactsTab } from './components/ContactsTab';
+import { Download, PanelRightOpen, Settings } from 'lucide-react';
 import { FreshJobsTab } from './components/FreshJobsTab';
 import { SearchTab } from './components/SearchTab';
 import { SettingsModal } from './components/SettingsModal';
 import { TemplatesTab } from './components/TemplatesTab';
-import { downloadTextFile } from './lib/csv';
-import { DEMO_PROFILES } from './lib/defaults';
-import { generateDemoEnrichment, testProviderKey } from './lib/enrichment';
 import {
+  downloadTextFile,
   exportBackupJson,
   loadAllState,
   resetDefaults,
   setStoreValue,
 } from './lib/storage';
 import type {
-  DetectedProfile,
-  EnrichmentProvider,
-  EnrichmentResult,
   ExtensionSettings,
   JobCategory,
   MainTab,
   MessageTemplate,
-  PageDetectionResponse,
-  SavedContact,
   SearchPreferences,
   StorageSchema,
-  WorkerResponse,
 } from './lib/types';
 
 interface BeforeInstallPromptEvent extends Event {
@@ -71,11 +62,6 @@ export default function App() {
   const [state, setState] = useState<StorageSchema | null>(null);
   const [tab, setTab] = useState<MainTab>('search');
   const [showSettings, setShowSettings] = useState(false);
-  const [detection, setDetection] = useState<PageDetectionResponse | null>(null);
-  const [detecting, setDetecting] = useState(false);
-  const [demoModePreview, setDemoModePreview] = useState(false);
-  const [templateProfile, setTemplateProfile] = useState<DetectedProfile | null>(null);
-  const [templateCleared, setTemplateCleared] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const mainRef = useRef<HTMLElement | null>(null);
@@ -88,6 +74,10 @@ export default function App() {
     typeof document !== 'undefined' && document.body.dataset.context === 'popup';
   const isWebApp =
     typeof document !== 'undefined' && document.body.dataset.context === 'webapp';
+
+  useEffect(() => {
+    loadAllState().then(setState);
+  }, []);
 
   useEffect(() => {
     if (!isWebApp) return;
@@ -112,76 +102,6 @@ export default function App() {
       setToast((curr) => (curr === msg ? null : curr));
     }, 2400);
   }, []);
-
-  const refreshDetection = useCallback(async () => {
-    setDetecting(true);
-    setDemoModePreview(false);
-    try {
-      if (!isExtensionContext()) {
-        setDetection({
-          pageKind: 'unsupported',
-          url: window.location.href,
-          pageTitle: document.title,
-          profiles: [],
-          detectedAt: new Date().toISOString(),
-        });
-        return;
-      }
-
-      const [activeTab] = await chrome.tabs.query({
-        active: true,
-        currentWindow: true,
-      });
-
-      if (!activeTab?.id || !activeTab.url?.startsWith('https://www.linkedin.com/')) {
-        setDetection({
-          pageKind: 'unsupported',
-          url: activeTab?.url ?? '',
-          pageTitle: activeTab?.title ?? '',
-          profiles: [],
-          detectedAt: new Date().toISOString(),
-        });
-        return;
-      }
-
-      const response = (await chrome.tabs.sendMessage(activeTab.id, {
-        type: 'DETECT_LINKEDIN_PAGE',
-      })) as PageDetectionResponse | undefined;
-
-      if (response) {
-        setDetection(response);
-        if (response.pageKind === 'profile' && response.profiles[0]) {
-          setTemplateCleared(false);
-          setTemplateProfile((prev) => prev ?? response.profiles[0]);
-        }
-      } else {
-        setDetection({
-          pageKind: 'unsupported',
-          url: activeTab.url,
-          pageTitle: activeTab.title ?? '',
-          profiles: [],
-          detectedAt: new Date().toISOString(),
-        });
-      }
-    } catch {
-      setDetection({
-        pageKind: 'unsupported',
-        url: '',
-        pageTitle: '',
-        profiles: [],
-        detectedAt: new Date().toISOString(),
-        message:
-          'LinkedIn tab was open before RoleScout was loaded. Refresh the LinkedIn tab once and click the refresh icon.',
-      });
-    } finally {
-      setDetecting(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    loadAllState().then(setState);
-    refreshDetection();
-  }, [refreshDetection]);
 
   const updateSearchPrefs = (next: SearchPreferences) => {
     setState((prev) => (prev ? { ...prev, searchPrefs: next } : prev));
@@ -244,198 +164,6 @@ export default function App() {
     notify('Settings saved');
   };
 
-  const handleTestKey = async (
-    provider: Exclude<EnrichmentProvider, 'demo'>,
-    apiKey: string,
-  ): Promise<string> => {
-    if (isExtensionContext()) {
-      const resp = (await chrome.runtime.sendMessage({
-        type: 'TEST_PROVIDER_KEY',
-        provider,
-        apiKey,
-      })) as WorkerResponse<string>;
-      if (!resp?.ok || !resp.data) {
-        throw new Error(resp?.error || 'Could not verify API key.');
-      }
-      return resp.data;
-    }
-    if (isWebApp) {
-      const res = await fetch('/api/test-key', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          ...(apiKey.trim() ? { 'x-provider-key': apiKey.trim() } : {}),
-        },
-        body: JSON.stringify({ provider }),
-      });
-      const json = (await res.json().catch(() => null)) as WorkerResponse<string> | null;
-      if (!res.ok || !json?.ok || !json.data) {
-        throw new Error(json?.error || 'Could not verify API key.');
-      }
-      return json.data;
-    }
-    return testProviderKey(provider, apiKey);
-  };
-
-  const handleRevealProfile = async (
-    profile: DetectedProfile,
-    domainOverride?: string,
-  ) => {
-    if (!state) return;
-    const provider = state.settings.provider;
-    const effectiveProfile: DetectedProfile = domainOverride?.trim()
-      ? { ...profile, companyDomain: domainOverride.trim() }
-      : profile;
-    const apiKey =
-      provider === 'demo' ? '' : state.settings.apiKeys[provider];
-
-    let result: EnrichmentResult;
-    if (provider === 'demo') {
-      result = generateDemoEnrichment(effectiveProfile);
-    } else if (isExtensionContext()) {
-      const resp = (await chrome.runtime.sendMessage({
-        type: 'ENRICH_PROFILE',
-        profile: effectiveProfile,
-        provider,
-        apiKey,
-        revealPersonalEmails: state.settings.revealPersonalEmails,
-      })) as WorkerResponse<EnrichmentResult>;
-      if (!resp?.ok || !resp.data) {
-        throw new Error(resp?.error || 'Contact lookup failed.');
-      }
-      result = resp.data;
-    } else {
-      // Standalone web app routes live API requests through /api/enrich (avoids CORS & supports Vercel env vars).
-      const res = await fetch('/api/enrich', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          ...(apiKey.trim() ? { 'x-provider-key': apiKey.trim() } : {}),
-        },
-        body: JSON.stringify({
-          profile: effectiveProfile,
-          provider,
-          revealPersonalEmails: state.settings.revealPersonalEmails,
-        }),
-      });
-      const json = (await res.json().catch(() => null)) as WorkerResponse<EnrichmentResult> | null;
-      if (!res.ok || !json?.ok || !json.data) {
-        throw new Error(json?.error || 'Contact lookup failed.');
-      }
-      result = json.data;
-    }
-
-    setState((prev) => {
-      if (!prev) return prev;
-      const nextCache = { ...prev.revealedCache, [profile.id]: result };
-      setStoreValue('revealedCache', nextCache);
-      const nextSaved = prev.savedContacts.map((c) =>
-        c.id === profile.id ? { ...c, enrichment: result } : c,
-      );
-      if (nextSaved.some((c) => c.id === profile.id)) {
-        setStoreValue('savedContacts', nextSaved);
-      }
-      return { ...prev, revealedCache: nextCache, savedContacts: nextSaved };
-    });
-
-    notify(
-      result.isDemo
-        ? `Demo contact generated for ${profile.firstName}`
-        : result.emails.length
-          ? `Found ${result.emails.length} email${result.emails.length === 1 ? '' : 's'} for ${profile.firstName}`
-          : `No email found for ${profile.firstName}`,
-    );
-  };
-
-  const handleSaveContact = (profile: DetectedProfile) => {
-    setState((prev) => {
-      if (!prev) return prev;
-      if (prev.savedContacts.some((c) => c.id === profile.id)) {
-        return prev;
-      }
-      const nextContact: SavedContact = {
-        ...profile,
-        enrichment: prev.revealedCache[profile.id],
-        status: 'new',
-        notes: '',
-        savedAt: new Date().toISOString(),
-      };
-      const nextSaved = [nextContact, ...prev.savedContacts];
-      setStoreValue('savedContacts', nextSaved);
-      return { ...prev, savedContacts: nextSaved };
-    });
-    notify(`Saved ${profile.fullName}`);
-  };
-
-  const handleRemoveSaved = (id: string) => {
-    setState((prev) => {
-      if (!prev) return prev;
-      const nextSaved = prev.savedContacts.filter((c) => c.id !== id);
-      setStoreValue('savedContacts', nextSaved);
-      return { ...prev, savedContacts: nextSaved };
-    });
-  };
-
-  const handleUpdateSaved = (
-    id: string,
-    patch: Partial<Pick<SavedContact, 'status' | 'notes'>>,
-  ) => {
-    setState((prev) => {
-      if (!prev) return prev;
-      const nextSaved = prev.savedContacts.map((c) =>
-        c.id === id ? { ...c, ...patch } : c,
-      );
-      setStoreValue('savedContacts', nextSaved);
-      return { ...prev, savedContacts: nextSaved };
-    });
-  };
-
-  const handleClearAllSaved = () => {
-    setState((prev) => (prev ? { ...prev, savedContacts: [] } : prev));
-    setStoreValue('savedContacts', []);
-    notify('Cleared saved contacts');
-  };
-
-  const handleStartDemoPreview = () => {
-    setDemoModePreview(true);
-    setDetection({
-      pageKind: 'search',
-      url: 'https://www.linkedin.com/search/results/people/?demo=1',
-      pageTitle: 'Demo Search Results',
-      profiles: DEMO_PROFILES,
-      detectedAt: new Date().toISOString(),
-    });
-  };
-
-  const handleAddManualProfiles = (incoming: DetectedProfile[]) => {
-    setDemoModePreview(false);
-    setDetection((prev) => {
-      const existing =
-        prev?.pageKind === 'search' || prev?.pageKind === 'profile'
-          ? prev.profiles
-          : [];
-      const merged = [...incoming];
-      for (const p of existing) {
-        if (!merged.some((m) => m.id === p.id)) merged.push(p);
-      }
-      return {
-        pageKind: 'search',
-        url: prev?.url ?? window.location.href,
-        pageTitle: 'Lookup Queue',
-        profiles: merged,
-        detectedAt: new Date().toISOString(),
-      };
-    });
-  };
-
-  const handleUseInTemplate = (profile: DetectedProfile) => {
-    setTemplateCleared(false);
-    setTemplateProfile(profile);
-    setTab('templates');
-    scrollMainTop();
-    notify(`Template pre-filled for ${profile.fullName}`);
-  };
-
   const handleOpenSidePanel = async () => {
     if (!isExtensionContext()) {
       notify('Side Panel is available when loaded in Chrome.');
@@ -489,9 +217,7 @@ export default function App() {
       >
         <SettingsModal
           settings={state.settings}
-          isWebApp={isWebApp}
           onSaveSettings={saveSettings}
-          onTestKey={handleTestKey}
           onExportBackup={handleExportBackup}
           onResetDefaults={handleResetDefaults}
           onClose={() => setShowSettings(false)}
@@ -499,20 +225,6 @@ export default function App() {
       </div>
     );
   }
-
-  const providerBadge =
-    state.settings.provider === 'demo'
-      ? 'Demo'
-      : state.settings.provider === 'hunter'
-        ? 'Hunter'
-        : state.settings.provider === 'apollo'
-          ? 'Apollo'
-          : 'PDL';
-
-  const detectedCount =
-    detection && detection.pageKind !== 'unsupported'
-      ? detection.profiles.length
-      : 0;
 
   return (
     <div
@@ -547,25 +259,13 @@ export default function App() {
               <span>Install App</span>
             </button>
           )}
-          <button
-            type="button"
-            onClick={() => setShowSettings(true)}
-            title="Active contact lookup provider"
-            className={`flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10.5px] font-bold transition ${
-              state.settings.provider === 'demo'
-                ? 'border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100'
-                : 'border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
-            }`}
-          >
-            <Coins className="h-3 w-3" />
-            <span>{providerBadge}</span>
-          </button>
 
           {isPopup && (
             <button
               type="button"
               onClick={handleOpenSidePanel}
               title="Open in Chrome Side Panel"
+              aria-label="Open in Chrome Side Panel"
               className="rounded-lg p-1.5 text-slate-500 transition hover:bg-slate-100 hover:text-slate-800"
             >
               <PanelRightOpen className="h-4 w-4" />
@@ -576,6 +276,7 @@ export default function App() {
             type="button"
             onClick={() => setShowSettings(true)}
             title="Settings"
+            aria-label="Settings"
             className="rounded-lg p-1.5 text-slate-500 transition hover:bg-slate-100 hover:text-slate-800"
           >
             <Settings className="h-4 w-4" />
@@ -584,24 +285,13 @@ export default function App() {
       </header>
 
       {/* Primary Tabs */}
-      <nav className="grid grid-cols-4 border-b border-slate-200 bg-white">
+      <nav className="grid grid-cols-3 border-b border-slate-200 bg-white">
         {(
           [
             { id: 'search', label: 'Search' },
             { id: 'jobs', label: isWebApp ? 'Fresh Jobs' : 'Fresh' },
             { id: 'templates', label: 'Templates' },
-            {
-              id: 'contacts',
-              label: 'Contacts',
-              badge: detectedCount || state.savedContacts.length || 0,
-              isDetected: detectedCount > 0,
-            },
-          ] as Array<{
-            id: MainTab;
-            label: string;
-            badge?: number;
-            isDetected?: boolean;
-          }>
+          ] as Array<{ id: MainTab; label: string }>
         ).map((item) => {
           const active = tab === item.id;
           return (
@@ -619,17 +309,6 @@ export default function App() {
               }`}
             >
               <span>{item.label}</span>
-              {Boolean(item.badge) && (
-                <span
-                  className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold leading-none ${
-                    item.isDetected
-                      ? 'bg-[#107c41] text-white'
-                      : 'bg-slate-200 text-slate-700'
-                  }`}
-                >
-                  {item.badge}
-                </span>
-              )}
               {active && (
                 <span className="absolute right-0 bottom-0 left-0 h-[2.5px] bg-[#1d5fd6]" />
               )}
@@ -676,44 +355,7 @@ export default function App() {
             sender={state.settings.sender}
             defaultLocation={state.searchPrefs.location}
             isWebApp={isWebApp}
-            activeProfile={
-              templateCleared
-                ? null
-                : (templateProfile ?? detection?.profiles[0] ?? null)
-            }
-            onClearActiveProfile={() => {
-              setTemplateProfile(null);
-              setTemplateCleared(true);
-            }}
             onSaveTemplates={saveTemplates}
-            onNotify={notify}
-          />
-        )}
-
-        {tab === 'contacts' && (
-          <ContactsTab
-            detection={detection}
-            detecting={detecting}
-            demoModePreview={demoModePreview}
-            isWebApp={isWebApp}
-            provider={state.settings.provider}
-            revealedCache={state.revealedCache}
-            savedContacts={state.savedContacts}
-            onRefreshDetection={refreshDetection}
-            onStartDemoPreview={handleStartDemoPreview}
-            onExitDemoPreview={() => {
-              refreshDetection();
-              scrollMainTop();
-            }}
-            onAddManualProfiles={handleAddManualProfiles}
-            onRevealProfile={handleRevealProfile}
-            onSaveContact={handleSaveContact}
-            onRemoveSaved={handleRemoveSaved}
-            onUpdateSaved={handleUpdateSaved}
-            onClearAllSaved={handleClearAllSaved}
-            onUseInTemplate={handleUseInTemplate}
-            onOpenSettings={() => setShowSettings(true)}
-            onScrollTop={scrollMainTop}
             onNotify={notify}
           />
         )}
@@ -722,7 +364,7 @@ export default function App() {
       {/* Footer */}
       <footer className="border-t border-slate-200 bg-white px-3 py-2 text-center text-[11px] font-medium text-slate-400">
         {isWebApp
-          ? 'RoleScout for LinkedIn · Standalone Web App (no extension required)'
+          ? 'RoleScout for LinkedIn · Standalone Web App'
           : 'RoleScout for LinkedIn · v1.0'}
       </footer>
 
