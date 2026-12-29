@@ -1,23 +1,28 @@
-// Lightweight client-side filter for LinkedIn Posts & Jobs tabs opened via RoleScout.
+// Lightweight zero-flash client-side filter for LinkedIn Posts & Jobs tabs opened via RoleScout.
 // Purely hides already-rendered older cards visually — makes zero network requests and reads no private data.
 //
-// How it stays active even when LinkedIn redirects (/jobs/search/ -> /jobs/search-results/)
-// or strips URL #hash fragments via history.replaceState:
-//   1. Runs at document_start to capture #rs-max-hours=<N> before LinkedIn's SPA router strips it.
-//   2. Persists the captured value in tab-scoped sessionStorage (for direct URLs & redirects).
-//   3. Also queries background.ts (chrome.storage.session keyed by sender.tab.id) for tabs
-//      opened via the RoleScout popup/sidepanel (survives server-side 302 redirects too).
+// Design goals (smooth, zero-flicker, never changes in front of the user):
+//   1. Runs at document_start to capture #rs-max-hours=<N> before LinkedIn strips it.
+//   2. Also queries background.ts (chrome.storage.session keyed by sender.tab.id) for extension launches.
+//   3. Applies a brief anti-flash CSS cloak (max 1.2s) on the results list while LinkedIn renders its
+//      initial batch, filters synchronously, and ONLY THEN reveals the already-filtered ≤ Xh results.
+//   4. Processes newly added cards synchronously inside MutationObserver (microtask, BEFORE paint)
+//      so older cards never flash in and then disappear during scroll or SPA updates.
+//   5. Uses a CSS rule for [data-rs-hidden="1"] so LinkedIn re-renders can never flicker a hidden card back.
 
 (() => {
   const PILL_ID = 'rolescout-time-filter-pill';
+  const STYLE_ID = 'rolescout-time-filter-style';
   const SESSION_KEY = 'rolescout:max-hours';
   const SESSION_TTL_MS = 30 * 60 * 1000; // 30 min safety expiry
+  const CLOAK_MAX_MS = 1200; // Hard cap so list can never stay hidden
 
   let activeMaxHours: number | null = null;
   let started = false;
   let disabled = false;
+  let cloaked = false;
+  let cloakReleaseTimer: number | null = null;
   let observer: MutationObserver | null = null;
-  let timer: number | null = null;
   let pillEl: HTMLDivElement | null = null;
   let pillLabelEl: HTMLSpanElement | null = null;
   let lastPillText = '';
@@ -40,7 +45,7 @@
         JSON.stringify({ maxHours, savedAt: Date.now() }),
       );
     } catch {
-      // sessionStorage may be unavailable in restricted contexts
+      // sessionStorage may be unavailable
     }
   }
 
@@ -70,6 +75,36 @@
     }
   }
 
+  function injectStyles(): void {
+    if (document.getElementById(STYLE_ID)) return;
+    const style = document.createElement('style');
+    style.id = STYLE_ID;
+    style.textContent = [
+      '[data-rs-hidden="1"] { display: none !important; }',
+      'html[data-rs-cloak="1"] main ul, html[data-rs-cloak="1"] main [role="list"] { visibility: hidden !important; }',
+    ].join('\n');
+    (document.head || document.documentElement).appendChild(style);
+  }
+
+  function enableCloak(): void {
+    if (cloaked || disabled) return;
+    injectStyles();
+    cloaked = true;
+    document.documentElement.setAttribute('data-rs-cloak', '1');
+    if (cloakReleaseTimer !== null) window.clearTimeout(cloakReleaseTimer);
+    cloakReleaseTimer = window.setTimeout(releaseCloak, CLOAK_MAX_MS);
+  }
+
+  function releaseCloak(): void {
+    if (!cloaked) return;
+    cloaked = false;
+    document.documentElement.removeAttribute('data-rs-cloak');
+    if (cloakReleaseTimer !== null) {
+      window.clearTimeout(cloakReleaseTimer);
+      cloakReleaseTimer = null;
+    }
+  }
+
   // Capture #rs-max-hours immediately at document_start before LinkedIn strips it.
   const initialHashHours = readHashMaxHours();
   if (initialHashHours !== null) {
@@ -79,12 +114,11 @@
     activeMaxHours = readSessionMaxHours();
   }
 
-  /**
-   * Parses visible LinkedIn relative age strings into hours (returns null if no age found).
-   * Examples:
-   * - Posts: "now", "5m", "42m", "1h", "2h", "3h", "1d", "2w"
-   * - Jobs:  "Posted 42 minutes ago", "1 hour ago", "2 hours ago", "22 hours ago", "1 day ago"
-   */
+  // Engage the anti-flash cloak immediately if we already know this tab is filtered.
+  if (activeMaxHours !== null) {
+    enableCloak();
+  }
+
   function parseAgeInHours(text: string): number | null {
     const cleaned = text.replace(/\s+/g, ' ').trim();
     if (!cleaned) return null;
@@ -137,7 +171,9 @@
       '.update-components-actor__sub-description, .feed-shared-actor__sub-description',
     );
     if (subDesc) {
-      const spans = Array.from(subDesc.querySelectorAll<HTMLElement>('span[aria-hidden="true"], span'));
+      const spans = Array.from(
+        subDesc.querySelectorAll<HTMLElement>('span[aria-hidden="true"], span'),
+      );
       for (const s of spans) {
         const parsed = parseAgeInHours(s.textContent ?? '');
         if (parsed !== null) return parsed;
@@ -147,10 +183,10 @@
     }
 
     // Fallback: inspect short lines near the top of the card (handles SDUI class changes).
-    const lines = (card.innerText || '').split('\n').slice(0, 12);
+    const lines = (card.textContent || '').split('\n').slice(0, 16);
     for (const line of lines) {
       const stripped = line.replace(/[•·]/g, ' ').trim();
-      if (stripped.length <= 18) {
+      if (stripped.length > 0 && stripped.length <= 18) {
         const parsed = parseAgeInHours(stripped);
         if (parsed !== null) return parsed;
       }
@@ -166,7 +202,8 @@
       const parsed = parseAgeInHours(timeEl.textContent ?? '');
       if (parsed !== null) return parsed;
     }
-    const text = (card.innerText || '').slice(0, 500);
+    // Use textContent (no layout thrash) instead of innerText for fast pre-paint filtering.
+    const text = (card.textContent || '').slice(0, 600);
     return parseAgeInHours(text);
   }
 
@@ -175,31 +212,29 @@
   }
 
   /**
-   * Fallback for LinkedIn's newer SDUI Jobs UI (/jobs/search-results/),
-   * which doesn't always use legacy scaffold-layout__list-item / data-job-id classes.
+   * Fallback for LinkedIn's newer SDUI Jobs UI (/jobs/search-results/).
    */
   function collectJobCardsFallback(): HTMLElement[] {
     const main = document.querySelector<HTMLElement>('main') ?? document.body;
     const candidates = new Set<HTMLElement>();
-    const timeOrAgoEls = Array.from(
-      main.querySelectorAll<HTMLElement>('time, span, div, p'),
-    );
+    const timeOrAgoEls = Array.from(main.querySelectorAll<HTMLElement>('time, span, div, p'));
 
     for (const el of timeOrAgoEls) {
       if (el.children.length > 0) continue;
       const text = (el.textContent ?? '').trim();
-      if (text.length > 40) continue;
-      if (parseAgeInHours(text) === null) continue;
+      if (!text || text.length > 40) continue;
       if (!/\bago\b/i.test(text) && !/^(just now|now)\b/i.test(text)) continue;
+      if (parseAgeInHours(text) === null) continue;
 
       const card = el.closest<HTMLElement>(
         'li, [role="listitem"], [data-job-id], [data-occludable-job-id], [data-view-name*="job-card"]',
       );
       if (!card) continue;
 
-      // Skip the right-side job details pane (it usually contains the full description).
-      if ((card.innerText || '').length > 900) continue;
-      if (card.closest('.jobs-search__job-details, .jobs-details, [data-view-name*="job-details"]')) {
+      if ((card.textContent || '').length > 1000) continue;
+      if (
+        card.closest('.jobs-search__job-details, .jobs-details, [data-view-name*="job-details"]')
+      ) {
         continue;
       }
       candidates.add(card);
@@ -287,15 +322,11 @@
     showAllBtn.addEventListener('click', () => {
       disabled = true;
       activeMaxHours = null;
+      releaseCloak();
       clearSessionMaxHours();
       observer?.disconnect();
       observer = null;
-      if (timer !== null) {
-        window.clearTimeout(timer);
-        timer = null;
-      }
       document.querySelectorAll<HTMLElement>('[data-rs-hidden="1"]').forEach((el) => {
-        el.style.removeProperty('display');
         delete el.dataset.rsHidden;
       });
       pill.remove();
@@ -351,7 +382,9 @@
     if (disabled || activeMaxHours === null || !document.body) return;
     if (!isPostsPage() && !isJobsPage()) return;
 
+    injectStyles();
     const cards = collectCards();
+    let parsedCount = 0;
     let hiddenCount = 0;
 
     for (const card of cards) {
@@ -359,27 +392,27 @@
         ? getPostCardAgeHours(card)
         : getJobCardAgeHours(card);
 
-      if (ageHours !== null && ageHours > activeMaxHours) {
-        if (card.dataset.rsHidden !== '1') {
+      if (ageHours !== null) {
+        parsedCount += 1;
+        if (ageHours > activeMaxHours) {
           card.dataset.rsHidden = '1';
-          card.style.display = 'none';
+          hiddenCount += 1;
+        } else if (card.dataset.rsHidden === '1') {
+          // Only un-hide if a recycled card genuinely shows a fresh timestamp.
+          delete card.dataset.rsHidden;
         }
-        hiddenCount += 1;
       } else if (card.dataset.rsHidden === '1') {
-        card.style.removeProperty('display');
-        delete card.dataset.rsHidden;
+        // Keep already-hidden cards hidden even if inner text temporarily changes during re-render.
+        hiddenCount += 1;
       }
     }
 
-    updatePill(cards.length, hiddenCount);
-  }
+    // Release the anti-flash cloak as soon as the initial batch is parsed & filtered!
+    if (cloaked && parsedCount > 0) {
+      releaseCloak();
+    }
 
-  function scheduleApply(): void {
-    if (disabled || timer !== null || activeMaxHours === null) return;
-    timer = window.setTimeout(() => {
-      timer = null;
-      applyFilter();
-    }, 250);
+    updatePill(cards.length, hiddenCount);
   }
 
   function mutationTouchesOnlyPill(mutations: MutationRecord[]): boolean {
@@ -390,6 +423,7 @@
   function startFiltering(maxHours: number): void {
     if (disabled || !isValidHours(maxHours)) return;
     activeMaxHours = maxHours;
+    injectStyles();
 
     const boot = () => {
       if (disabled || activeMaxHours === null || !document.body) return;
@@ -399,13 +433,15 @@
         started = true;
         observer = new MutationObserver((mutations) => {
           if (mutationTouchesOnlyPill(mutations)) return;
-          scheduleApply();
+          // Run synchronously in microtask (BEFORE browser paint) so older cards never flash!
+          applyFilter();
         });
         observer.observe(document.body, { childList: true, subtree: true });
 
-        // Extra gentle passes for LinkedIn's async hydration after navigation
-        window.setTimeout(applyFilter, 600);
-        window.setTimeout(applyFilter, 1800);
+        window.setTimeout(() => {
+          applyFilter();
+          releaseCloak();
+        }, CLOAK_MAX_MS);
       }
     };
 
@@ -416,7 +452,6 @@
     }
   }
 
-  // Listen for SPA hash updates (e.g. navigating between RoleScout searches in the same tab)
   window.addEventListener('hashchange', () => {
     const h = readHashMaxHours();
     if (h !== null) {
@@ -438,6 +473,7 @@
         const bgHours = (res?.data as { maxHours?: number | null } | undefined)?.maxHours;
         if (isValidHours(bgHours) && !disabled) {
           saveSessionMaxHours(bgHours);
+          if (activeMaxHours === null) enableCloak();
           startFiltering(bgHours);
         }
       });
