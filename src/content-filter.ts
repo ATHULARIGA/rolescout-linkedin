@@ -249,10 +249,7 @@
   /**
    * Finds the exact outermost job card wrapper on LinkedIn's newer SDUI Jobs UI
    * (/jobs/search-results/), where cards do NOT use legacy <li>, role="listitem",
-   * or data-job-id attributes.
-   *
-   * Anchors on each left-column timestamp leaf ("9 hours ago", "2 hours ago", "20 minutes ago")
-   * and walks up while the ancestor still contains only that 1 timestamp leaf.
+   * or data-job-id attributes and timestamps can be bare text nodes mixed with sibling spans/svgs.
    */
   function collectJobCardsFallback(): HTMLElement[] {
     const main = document.querySelector<HTMLElement>('main') ?? document.body;
@@ -260,40 +257,48 @@
     const isTwoColumn = mainRect.width >= 760;
     const splitX = mainRect.left + mainRect.width * 0.48;
 
-    const agoLeaves: HTMLElement[] = [];
-    for (const el of Array.from(main.querySelectorAll<HTMLElement>('time, span, div, p'))) {
-      if (el.children.length > 0) continue;
-      const text = (el.textContent ?? '').trim();
-      if (!text || text.length > 60) continue;
-      if (!/\bago\b/i.test(text) && !/^(posted\s+)?(just now|now)\b/i.test(text)) continue;
-      if (parseAgeInHours(text) === null) continue;
+    const agoHosts: HTMLElement[] = [];
+    const seenHosts = new Set<HTMLElement>();
+    const walker = document.createTreeWalker(main, NodeFilter.SHOW_TEXT);
+    let textNode: Node | null;
+
+    while ((textNode = walker.nextNode())) {
+      const raw = (textNode.textContent ?? '').trim();
+      if (!raw || raw.length > 60) continue;
+      if (!/\bago\b/i.test(raw) && !/^(posted\s+)?(just now|now)\b/i.test(raw)) continue;
+      if (parseAgeInHours(raw) === null) continue;
+
+      const host = textNode.parentElement;
+      if (!host || seenHosts.has(host)) continue;
       if (
-        el.closest('.jobs-search__job-details, .jobs-details, [data-view-name*="job-details"]')
+        host.closest(
+          '.jobs-search__job-details, .jobs-details, [data-view-name*="job-details"], script, style, noscript',
+        )
       ) {
         continue;
       }
       // On desktop two-column layout, ignore the right-hand job detail pane timestamp.
       if (isTwoColumn) {
-        const rect = el.getBoundingClientRect();
+        const rect = host.getBoundingClientRect();
         if (rect.width > 0 && rect.left > splitX) continue;
       }
-      agoLeaves.push(el);
+      seenHosts.add(host);
+      agoHosts.push(host);
     }
 
-    if (agoLeaves.length === 0) return [];
+    if (agoHosts.length === 0) return [];
 
-    // Deduplicate nested or duplicate timestamp leaves that belong to the same card row
     const cards: HTMLElement[] = [];
-    for (const leaf of agoLeaves) {
-      let node: HTMLElement = leaf;
+    for (const host of agoHosts) {
+      let node: HTMLElement = host;
       let parent = node.parentElement;
       while (parent && parent !== document.body && parent !== main) {
-        const countInside = agoLeaves.filter((other) => parent!.contains(other)).length;
+        const countInside = agoHosts.filter((other) => parent!.contains(other)).length;
         if (countInside > 1) break;
         node = parent;
         parent = node.parentElement;
       }
-      if (node !== leaf && (node.textContent || '').length < 900) {
+      if (node !== host && (node.textContent || '').length < 1200) {
         cards.push(node);
       }
     }
