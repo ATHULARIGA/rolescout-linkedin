@@ -58,7 +58,8 @@ export function buildPostsBooleanQuery(
 
   const positive = parts.join(' AND ');
   if (prefs.excludeOpenToWork) {
-    return `${positive} NOT ("open to work" OR "#opentowork" OR "actively looking for a job")`;
+    // Keep NOT ungrouped and single-token: LinkedIn Content Search breaks on grouped NOT (...) with quoted phrases.
+    return `${positive} NOT #opentowork`;
   }
   return positive;
 }

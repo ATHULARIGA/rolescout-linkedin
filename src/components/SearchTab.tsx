@@ -368,7 +368,7 @@ export function SearchTab({
                   className="mt-0.5 h-3.5 w-3.5 shrink-0 rounded accent-[#1d5fd6]"
                 />
                 <span>
-                  Exclude <strong>&ldquo;open to work&rdquo;</strong> / <code>#opentowork</code> posts (cuts non-hiring noise)
+                  Exclude <code>#opentowork</code> posts (simple single-term <code>NOT</code> — cuts non-hiring noise safely)
                 </span>
               </label>
 

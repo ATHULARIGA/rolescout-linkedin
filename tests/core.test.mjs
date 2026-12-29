@@ -249,7 +249,7 @@ test('Posts Boolean query applies noise filter and recruiter contact preset', ()
   const broadQ = buildPostsBooleanQuery('Python Backend Developer', broadPrefs);
   assert.equal(
     broadQ,
-    'Python Backend Developer AND (contract OR C2C OR W2 OR 1099 OR freelance) NOT ("open to work" OR "#opentowork" OR "actively looking for a job")',
+    'Python Backend Developer AND (contract OR C2C OR W2 OR 1099 OR freelance) NOT #opentowork',
   );
 
   const contactPrefs = {

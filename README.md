@@ -13,7 +13,7 @@ A clean, lightweight **Manifest V3 browser extension** and **companion web app**
 ### Search (LinkedIn Jobs & Posts)
 - **Filters**: `Contract` / `Full Time` toggle and `Last Hour` / `Last 12 Hours` / `Last 24 Hours` selector.
 - **Location & Mode** (collapsible): Optional location, work mode (`Any`, `Remote`, `Hybrid`, `On-site`), and query toggles:
-  - *Exclude "open to work" / `#opentowork` posts* (on by default — cuts non-hiring noise).
+  - *Exclude `#opentowork` posts* (on by default — uses simple single-term `NOT #opentowork`, since LinkedIn breaks on grouped `NOT (...)` phrases).
   - *Prioritize recruiter contact / resume instructions* (off by default — adds `send resume`, `email`, `DM me`, `@`).
   - *Append `contract` keyword in Jobs* (on by default — keeps contract roles prioritized when LinkedIn drops `f_JT=C`).
   - *Use exact quoted role phrase in Posts* (off by default for higher match rates).
