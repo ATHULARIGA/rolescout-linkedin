@@ -1,0 +1,33 @@
+{
+  "name": "rolescout-linkedin-extension",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "LinkedIn job & post search launcher, outreach template manager, and page-aware contact lookup extension (Manifest V3).",
+  "scripts": {
+    "build": "vite build && vite build --config vite.content.config.ts && tsc --noEmit",
+    "build:web": "npm run build && vite build --config vite.web.config.ts && node scripts/build-web.mjs",
+    "build:all": "npm run build:web",
+    "build:fast": "vite build && vite build --config vite.content.config.ts",
+    "dev": "vite build --watch",
+    "typecheck": "tsc --noEmit",
+    "icons": "node scripts/generate-icons.mjs",
+    "test": "node --import tsx --test tests/core.test.mjs"
+  },
+  "dependencies": {
+    "lucide-react": "^1.96.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/chrome": "^0.3.10",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.4.0",
+    "tailwindcss": "^4.3.5",
+    "tsx": "^4.23.16",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6"
+  }
+}

@@ -1,0 +1,78 @@
+@import "tailwindcss";
+
+:root {
+  color-scheme: light;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, Helvetica, Arial, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  background: #f3f6fb;
+  color: #1e293b;
+}
+
+body[data-context="popup"] {
+  width: 420px;
+  height: 600px;
+  overflow: hidden;
+}
+
+body[data-context="popup"] #root {
+  width: 420px;
+  height: 600px;
+}
+
+body[data-context="sidepanel"] {
+  width: 100%;
+  min-width: 340px;
+  height: 100vh;
+  overflow: hidden;
+}
+
+body[data-context="sidepanel"] #root {
+  width: 100%;
+  height: 100vh;
+}
+
+body[data-context="webapp"] {
+  min-height: 100vh;
+  background:
+    radial-gradient(900px 420px at 8% -6%, rgba(29, 95, 214, 0.1), transparent 60%),
+    radial-gradient(700px 380px at 95% 8%, rgba(16, 124, 65, 0.08), transparent 55%),
+    #f3f6fb;
+}
+
+body[data-context="webapp"] #root {
+  width: 100%;
+  min-height: 100vh;
+}
+
+/* Subtle custom scrollbars for extension density */
+.rs-scroll::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.rs-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.rs-scroll::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border-radius: 9999px;
+}
+
+.rs-scroll::-webkit-scrollbar-thumb:hover {
+  background: #94a3b8;
+}
+
+.rs-select {
+  appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%2364748b' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.5rem center;
+  padding-right: 1.65rem;
+}

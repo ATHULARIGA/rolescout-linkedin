@@ -1,0 +1,23 @@
+{
+  "name": "RoleScout for LinkedIn",
+  "short_name": "RoleScout",
+  "description": "LinkedIn Jobs & Posts Boolean search builder, outreach templates, contact lookup, and CSV CRM.",
+  "start_url": "/app.html",
+  "scope": "/",
+  "display": "standalone",
+  "theme_color": "#1d5fd6",
+  "background_color": "#f3f6fb",
+  "icons": [
+    {
+      "src": "/icons/icon-128.png",
+      "sizes": "128x128",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/icons/icon-48.png",
+      "sizes": "48x48",
+      "type": "image/png"
+    }
+  ]
+}
