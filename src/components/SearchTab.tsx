@@ -1,28 +1,35 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   Briefcase,
   ChevronDown,
   ChevronUp,
   Clock,
   Copy,
+  ExternalLink,
   Filter,
   Info,
   Link2,
   MapPin,
+  MoreHorizontal,
   Plus,
   Search,
   SlidersHorizontal,
+  Star,
   Trash2,
+  X,
 } from 'lucide-react';
 import {
+  buildJobBoardUrl,
   buildLinkedInJobsUrl,
   buildLinkedInPostsUrl,
   buildPostsBooleanQuery,
   getTimeFilterLabel,
+  openMultipleUrls,
   openUrlInNewTab,
 } from '../lib/linkedin';
 import type {
   EmploymentType,
+  JobBoardId,
   JobCategory,
   SearchPreferences,
   TimeFilter,
@@ -41,6 +48,8 @@ interface SearchTabProps {
   onNotify: (msg: string) => void;
 }
 
+const MAX_DAILY_PACK = 6;
+
 const TIME_OPTIONS: Array<{ value: TimeFilter; label: string }> = [
   { value: '1h', label: 'Last Hour' },
   { value: '12h', label: 'Last 12 Hours' },
@@ -52,6 +61,13 @@ const WORK_MODES: Array<{ value: WorkMode; label: string }> = [
   { value: 'remote', label: 'Remote' },
   { value: 'hybrid', label: 'Hybrid' },
   { value: 'onsite', label: 'On-site' },
+];
+
+const EXTRA_BOARDS: Array<{ id: JobBoardId; label: string; hint: string }> = [
+  { id: 'indeed', label: 'Indeed', hint: '24h' },
+  { id: 'naukri', label: 'Naukri', hint: 'India · 1d' },
+  { id: 'dice', label: 'Dice', hint: 'US Contract/FT' },
+  { id: 'wellfound', label: 'Wellfound', hint: 'Startups' },
 ];
 
 export function SearchTab({
@@ -67,12 +83,70 @@ export function SearchTab({
   const [customInput, setCustomInput] = useState('');
   const [filterText, setFilterText] = useState('');
   const [showAdvanced, setShowAdvanced] = useState(false);
+  const [openMenuRoleId, setOpenMenuRoleId] = useState<string | null>(null);
   const [expandedIds, setExpandedIds] = useState<Set<string>>(() => {
     const initial = new Set<string>(['backend']);
     const customCat = categories.find((c) => c.id === 'custom');
     if (customCat?.roles.length) initial.add('custom');
     return initial;
   });
+
+  useEffect(() => {
+    if (!openMenuRoleId) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpenMenuRoleId(null);
+    };
+    const onClick = (e: MouseEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (!target?.closest('[data-role-menu]')) {
+        setOpenMenuRoleId(null);
+      }
+    };
+    document.addEventListener('keydown', onKey);
+    document.addEventListener('click', onClick);
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      document.removeEventListener('click', onClick);
+    };
+  }, [openMenuRoleId]);
+
+  const pinnedRoles = prefs.pinnedRoles ?? [];
+  const pinnedSet = useMemo(() => new Set(pinnedRoles), [pinnedRoles]);
+
+  const handleTogglePin = (roleTitle: string) => {
+    if (pinnedSet.has(roleTitle)) {
+      onChangePrefs({
+        ...prefs,
+        pinnedRoles: pinnedRoles.filter((t) => t !== roleTitle),
+      });
+      onNotify(`Removed "${roleTitle}" from Daily Pack`);
+      return;
+    }
+    if (pinnedRoles.length >= MAX_DAILY_PACK) {
+      onNotify(`Daily Pack supports up to ${MAX_DAILY_PACK} roles so tabs stay fast.`);
+      return;
+    }
+    onChangePrefs({
+      ...prefs,
+      pinnedRoles: [...pinnedRoles, roleTitle],
+    });
+    onNotify(`Added "${roleTitle}" to Daily Pack`);
+  };
+
+  const handleLaunchDailyPack = (kind: 'posts' | 'jobs') => {
+    if (!pinnedRoles.length) return;
+    const urls = pinnedRoles.map((title) =>
+      kind === 'posts'
+        ? buildLinkedInPostsUrl(title, prefs)
+        : buildLinkedInJobsUrl(title, prefs),
+    );
+    const isExt = openMultipleUrls(urls);
+    onNotify(
+      isExt
+        ? `Opened ${urls.length} ${kind === 'posts' ? 'Posts' : 'Jobs'} tabs`
+        : `Launched ${urls.length} ${kind === 'posts' ? 'Posts' : 'Jobs'} searches (allow pop-ups if only 1 opened)`,
+    );
+  };
 
   const handleToggleCategory = (id: string) => {
     setExpandedIds((prev) => {
@@ -119,6 +193,7 @@ export function SearchTab({
     } catch {
       onNotify('Clipboard access blocked in this context.');
     }
+    setOpenMenuRoleId(null);
   };
 
   const handleCopyJobsUrl = async (roleTitle: string) => {
@@ -129,6 +204,7 @@ export function SearchTab({
     } catch {
       onNotify('Clipboard access blocked in this context.');
     }
+    setOpenMenuRoleId(null);
   };
 
   return (
@@ -282,6 +358,41 @@ export function SearchTab({
             <div className="space-y-1.5 border-t border-slate-200/70 pt-2">
               <label className="flex cursor-pointer items-start gap-2 text-[11px] leading-snug text-slate-600">
                 <input
+                  id="rs-exclude-otw"
+                  name="excludeOpenToWork"
+                  type="checkbox"
+                  checked={prefs.excludeOpenToWork}
+                  onChange={(e) =>
+                    onChangePrefs({ ...prefs, excludeOpenToWork: e.target.checked })
+                  }
+                  className="mt-0.5 h-3.5 w-3.5 shrink-0 rounded accent-[#1d5fd6]"
+                />
+                <span>
+                  Exclude <strong>&ldquo;open to work&rdquo;</strong> / <code>#opentowork</code> posts (cuts non-hiring noise)
+                </span>
+              </label>
+
+              <label className="flex cursor-pointer items-start gap-2 text-[11px] leading-snug text-slate-600">
+                <input
+                  id="rs-recruiter-contact"
+                  name="recruiterContactOnly"
+                  type="checkbox"
+                  checked={prefs.recruiterContactOnly}
+                  onChange={(e) =>
+                    onChangePrefs({
+                      ...prefs,
+                      recruiterContactOnly: e.target.checked,
+                    })
+                  }
+                  className="mt-0.5 h-3.5 w-3.5 shrink-0 rounded accent-[#1d5fd6]"
+                />
+                <span>
+                  Prioritize posts with recruiter contact / resume instructions (<code>send resume</code>, <code>email</code>, <code>DM me</code>, <code>@</code>)
+                </span>
+              </label>
+
+              <label className="flex cursor-pointer items-start gap-2 text-[11px] leading-snug text-slate-600">
+                <input
                   id="rs-contract-keyword"
                   name="includeContractKeyword"
                   type="checkbox"
@@ -335,6 +446,54 @@ export function SearchTab({
           </div>
         )}
 
+        {/* Daily Pack (pinned roles quick launcher) */}
+        {pinnedRoles.length > 0 && (
+          <div className="mt-3.5 rounded-lg border border-amber-200 bg-amber-50/60 p-2.5 space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="flex items-center gap-1.5 text-[12px] font-bold text-amber-900">
+                <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-500" />
+                <span>
+                  Daily Pack ({pinnedRoles.length}/{MAX_DAILY_PACK})
+                </span>
+              </span>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => handleLaunchDailyPack('posts')}
+                  className="rounded-md bg-[#1d5fd6] px-2.5 py-1 text-[11px] font-semibold text-white transition hover:bg-[#174db0]"
+                >
+                  Open Posts ({pinnedRoles.length})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleLaunchDailyPack('jobs')}
+                  className="rounded-md bg-[#107c41] px-2.5 py-1 text-[11px] font-semibold text-white transition hover:bg-[#0c6233]"
+                >
+                  Open Jobs ({pinnedRoles.length})
+                </button>
+              </div>
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {pinnedRoles.map((title) => (
+                <span
+                  key={title}
+                  className="inline-flex items-center gap-1 rounded-full border border-amber-200 bg-white px-2 py-0.5 text-[11px] font-medium text-slate-700"
+                >
+                  <span>{title}</span>
+                  <button
+                    type="button"
+                    onClick={() => handleTogglePin(title)}
+                    aria-label={`Remove ${title} from Daily Pack`}
+                    className="rounded-full text-slate-400 hover:text-rose-600"
+                  >
+                    <X className="h-3 w-3" />
+                  </button>
+                </span>
+              ))}
+            </div>
+          </div>
+        )}
+
         {/* Job Categories Header */}
         <div className="mt-4 mb-2 flex items-center justify-between">
           <div className="flex items-center gap-1.5 text-[13px] font-bold text-[#1d5fd6]">
@@ -344,6 +503,7 @@ export function SearchTab({
           <span className="text-[11px] text-slate-400">
             {prefs.employmentType === 'contract' ? 'Contract' : 'Full Time'} ·{' '}
             {getTimeFilterLabel(prefs.timeFilter)}
+            {pinnedRoles.length === 0 && ' · Star roles for Daily Pack'}
           </span>
         </div>
 
@@ -404,15 +564,15 @@ export function SearchTab({
             return (
               <div
                 key={cat.id}
-                className="overflow-hidden rounded-lg border border-slate-200 bg-slate-50/70"
+                className="rounded-lg border border-slate-200 bg-slate-50/70"
               >
                 <button
                   type="button"
                   onClick={() => handleToggleCategory(cat.id)}
-                  className={`flex w-full items-center justify-between px-3 py-2.5 text-left transition ${
+                  className={`flex w-full items-center justify-between rounded-t-lg px-3 py-2.5 text-left transition ${
                     isExpanded
                       ? 'border-b border-slate-200 bg-slate-100/80'
-                      : 'hover:bg-slate-100/70'
+                      : 'rounded-b-lg hover:bg-slate-100/70'
                   }`}
                 >
                   <span className="flex items-center gap-2 text-[13px] font-semibold text-slate-800">
@@ -430,77 +590,141 @@ export function SearchTab({
                 </button>
 
                 {isExpanded && (
-                  <div className="space-y-1.5 bg-white p-2">
-                    {cat.roles.map((role) => (
-                      <div
-                        key={role.id}
-                        className="group flex items-center justify-between gap-2 rounded-lg border border-slate-200/80 bg-white px-2.5 py-2 transition hover:border-slate-300 hover:bg-slate-50"
-                      >
-                        <div className="flex min-w-0 items-center gap-2">
-                          <DynamicIcon
-                            name={role.icon}
-                            className="h-3.5 w-3.5 shrink-0 text-slate-600"
-                          />
-                          <span className="truncate text-[12.5px] font-medium text-slate-800">
-                            {role.title}
-                          </span>
-                        </div>
-
-                        <div className="flex shrink-0 items-center gap-1">
-                          <button
-                            type="button"
-                            onClick={() => handleCopyBoolean(role.title)}
-                            title="Copy Posts Boolean query"
-                            aria-label={`Copy Boolean query for ${role.title}`}
-                            className="hidden rounded p-1 text-slate-400 transition hover:bg-slate-200/70 hover:text-slate-700 group-hover:flex"
-                          >
-                            <Copy className="h-3.5 w-3.5" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleCopyJobsUrl(role.title)}
-                            title={`Copy Jobs URL (f_TPR=${prefs.timeFilter === '1h' ? 'r3600' : prefs.timeFilter === '12h' ? 'r43200' : 'r86400'}) for Incognito`}
-                            aria-label={`Copy Jobs URL for ${role.title}`}
-                            className="hidden rounded p-1 text-slate-400 transition hover:bg-emerald-50 hover:text-[#107c41] group-hover:flex"
-                          >
-                            <Link2 className="h-3.5 w-3.5" />
-                          </button>
-                          {role.isCustom && (
+                  <div className="space-y-1.5 rounded-b-lg bg-white p-2">
+                    {cat.roles.map((role) => {
+                      const isPinned = pinnedSet.has(role.title);
+                      const menuOpen = openMenuRoleId === role.id;
+                      return (
+                        <div
+                          key={role.id}
+                          className="group relative flex items-center justify-between gap-1.5 rounded-lg border border-slate-200/80 bg-white px-2 py-2 transition hover:border-slate-300 hover:bg-slate-50"
+                        >
+                          <div className="flex min-w-0 items-center gap-1.5">
                             <button
                               type="button"
-                              onClick={() => onDeleteRole(cat.id, role.id)}
-                              title="Remove custom title"
-                              aria-label={`Remove custom title ${role.title}`}
-                              className="rounded p-1 text-slate-400 transition hover:bg-rose-50 hover:text-rose-600"
+                              onClick={() => handleTogglePin(role.title)}
+                              title={isPinned ? 'Remove from Daily Pack' : 'Pin to Daily Pack'}
+                              aria-label={
+                                isPinned
+                                  ? `Unpin ${role.title} from Daily Pack`
+                                  : `Pin ${role.title} to Daily Pack`
+                              }
+                              className={`shrink-0 rounded p-0.5 transition ${
+                                isPinned
+                                  ? 'text-amber-500 hover:bg-amber-50'
+                                  : 'text-slate-300 hover:bg-slate-100 hover:text-amber-500'
+                              }`}
                             >
-                              <Trash2 className="h-3.5 w-3.5" />
+                              <Star
+                                className={`h-3.5 w-3.5 ${isPinned ? 'fill-amber-400' : ''}`}
+                              />
                             </button>
-                          )}
-                          <button
-                            type="button"
-                            onClick={() =>
-                              openUrlInNewTab(
-                                buildLinkedInPostsUrl(role.title, prefs),
-                              )
-                            }
-                            className="rounded-md bg-[#1d5fd6] px-2.5 py-1 text-[11.5px] font-semibold text-white transition hover:bg-[#174db0]"
-                          >
-                            Posts
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              openUrlInNewTab(
-                                buildLinkedInJobsUrl(role.title, prefs),
-                              )
-                            }
-                            className="rounded-md bg-[#107c41] px-2.5 py-1 text-[11.5px] font-semibold text-white transition hover:bg-[#0c6233]"
-                          >
-                            Jobs
-                          </button>
+                            <span className="truncate text-[12.5px] font-medium text-slate-800">
+                              {role.title}
+                            </span>
+                          </div>
+
+                          <div className="flex shrink-0 items-center gap-1">
+                            {role.isCustom && (
+                              <button
+                                type="button"
+                                onClick={() => onDeleteRole(cat.id, role.id)}
+                                title="Remove custom title"
+                                aria-label={`Remove custom title ${role.title}`}
+                                className="rounded p-1 text-slate-400 transition hover:bg-rose-50 hover:text-rose-600"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() =>
+                                openUrlInNewTab(
+                                  buildLinkedInPostsUrl(role.title, prefs),
+                                )
+                              }
+                              className="rounded-md bg-[#1d5fd6] px-2.5 py-1 text-[11.5px] font-semibold text-white transition hover:bg-[#174db0]"
+                            >
+                              Posts
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                openUrlInNewTab(
+                                  buildLinkedInJobsUrl(role.title, prefs),
+                                )
+                              }
+                              className="rounded-md bg-[#107c41] px-2.5 py-1 text-[11.5px] font-semibold text-white transition hover:bg-[#0c6233]"
+                            >
+                              Jobs
+                            </button>
+                            <div className="relative" data-role-menu>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setOpenMenuRoleId(menuOpen ? null : role.id)
+                                }
+                                title="More job boards & copy links"
+                                aria-label={`More boards and actions for ${role.title}`}
+                                className={`rounded-md border p-1 transition ${
+                                  menuOpen
+                                    ? 'border-[#1d5fd6] bg-blue-50 text-[#1d5fd6]'
+                                    : 'border-slate-200 bg-white text-slate-500 hover:bg-slate-100 hover:text-slate-800'
+                                }`}
+                              >
+                                <MoreHorizontal className="h-3.5 w-3.5" />
+                              </button>
+
+                              {menuOpen && (
+                                <div className="absolute right-0 z-30 mt-1 w-48 rounded-lg border border-slate-200 bg-white p-1 shadow-lg">
+                                  <div className="px-2 py-1 text-[10px] font-bold uppercase tracking-wide text-slate-400">
+                                    Open on other boards
+                                  </div>
+                                  {EXTRA_BOARDS.map((board) => (
+                                    <button
+                                      key={board.id}
+                                      type="button"
+                                      onClick={() => {
+                                        openUrlInNewTab(
+                                          buildJobBoardUrl(board.id, role.title, prefs),
+                                        );
+                                        setOpenMenuRoleId(null);
+                                      }}
+                                      className="flex w-full items-center justify-between rounded-md px-2 py-1.5 text-left text-[12px] font-medium text-slate-700 hover:bg-slate-100"
+                                    >
+                                      <span className="flex items-center gap-1.5">
+                                        <ExternalLink className="h-3 w-3 text-slate-400" />
+                                        {board.label}
+                                      </span>
+                                      <span className="text-[10px] text-slate-400">
+                                        {board.hint}
+                                      </span>
+                                    </button>
+                                  ))}
+                                  <div className="my-1 border-t border-slate-100" />
+                                  <button
+                                    type="button"
+                                    onClick={() => handleCopyBoolean(role.title)}
+                                    className="flex w-full items-center gap-1.5 rounded-md px-2 py-1.5 text-left text-[11.5px] font-medium text-slate-600 hover:bg-slate-100"
+                                  >
+                                    <Copy className="h-3 w-3 text-slate-400" />
+                                    Copy Posts Boolean
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleCopyJobsUrl(role.title)}
+                                    className="flex w-full items-center gap-1.5 rounded-md px-2 py-1.5 text-left text-[11.5px] font-medium text-slate-600 hover:bg-slate-100"
+                                  >
+                                    <Link2 className="h-3 w-3 text-slate-400" />
+                                    Copy LinkedIn Jobs URL
+                                  </button>
+                                </div>
+                              )}
+                            </div>
+                          </div>
                         </div>
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 )}
               </div>
@@ -510,7 +734,7 @@ export function SearchTab({
           {filteredCategories.length === 0 && (
             <div className="rounded-lg border border-dashed border-slate-300 bg-slate-50 px-3 py-6 text-center text-[12px] text-slate-500">
               No matching roles found. Press <strong>Add</strong> above to add{' '}
-              <span className="font-semibold">"{filterText.trim()}"</span> as a custom title.
+              <span className="font-semibold">&ldquo;{filterText.trim()}&rdquo;</span> as a custom title.
             </div>
           )}
         </div>

@@ -13,13 +13,16 @@ A clean, lightweight **Manifest V3 browser extension** and **companion web app**
 ### Search (LinkedIn Jobs & Posts)
 - **Filters**: `Contract` / `Full Time` toggle and `Last Hour` / `Last 12 Hours` / `Last 24 Hours` selector.
 - **Location & Mode** (collapsible): Optional location, work mode (`Any`, `Remote`, `Hybrid`, `On-site`), and query toggles:
+  - *Exclude "open to work" / `#opentowork` posts* (on by default — cuts non-hiring noise).
+  - *Prioritize recruiter contact / resume instructions* (off by default — adds `send resume`, `email`, `DM me`, `@`).
   - *Append `contract` keyword in Jobs* (on by default — keeps contract roles prioritized when LinkedIn drops `f_JT=C`).
   - *Use exact quoted role phrase in Posts* (off by default for higher match rates).
   - *Require hiring intent keywords in Posts* (off by default).
   - Live **Posts query preview** line.
+- **Daily Pack**: Star up to **6 roles** to pin them into a compact **Daily Pack** bar with one-click **Open Posts (N)** and **Open Jobs (N)** multi-tab launchers.
 - **Custom Titles**: Add and delete custom job titles under `Custom Titles`, plus inline role/category search filter.
 - **11 Pre-loaded Categories (75 roles)**: Backend (10), Frontend (7), ServiceNow (6), VMware / Infrastructure (6), Data Engineering & Analytics (8), Cloud & DevOps (7), AI, ML & Data Science (6), Cybersecurity (7), Salesforce & CRM (6), Testing / QA (6), and Project / Product Management (6).
-- **Quick Actions**: One-click blue **Posts** and green **Jobs** buttons, plus hover icons to copy the raw **Posts Boolean query** or **Jobs URL** (`f_TPR=r3600` / `r43200` / `r86400`).
+- **Quick Actions & Multi-Board Launch**: Blue **Posts** and green **Jobs** buttons on every role, plus a **`⋯` menu** to open the same role on **Indeed** (`24h`), **Naukri** (`India · 1d`), **Dice** (`US Contract/FT`), or **Wellfound** (`Startups`), or copy the raw **Posts Boolean query** / **LinkedIn Jobs URL**.
 
 ### Fresh Jobs (Exact Timestamp Feed)
 - Powered by `GET /api/jobs` with strict `postedAt` Unix-timestamp filtering: **`<= 1h`**, **`<= 12h`**, and **`<= 24h`**.

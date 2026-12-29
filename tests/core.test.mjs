@@ -3,6 +3,7 @@ import test from 'node:test';
 import { readFileSync, existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import {
+  buildJobBoardUrl,
   buildLinkedInJobsUrl,
   buildLinkedInPostsUrl,
   buildPostsBooleanQuery,
@@ -230,6 +231,71 @@ test('Fresh Jobs strict timestamp filtering separates 1h, 12h, and 24h cleanly',
   assert.equal(classifyContract(['Permanent Full-Time']), false);
   assert.equal(formatRelativeAge(nowSec - 900, nowSec), '15m ago');
   assert.equal(formatRelativeAge(nowSec - 5400, nowSec), '1h 30m ago');
+});
+
+test('Posts Boolean query applies noise filter and recruiter contact preset', () => {
+  const broadPrefs = {
+    employmentType: 'contract',
+    timeFilter: '24h',
+    workMode: 'any',
+    location: '',
+    strictHiringPosts: false,
+    exactPhrase: false,
+    includeContractKeyword: true,
+    excludeOpenToWork: true,
+    recruiterContactOnly: false,
+    pinnedRoles: [],
+  };
+  const broadQ = buildPostsBooleanQuery('Python Backend Developer', broadPrefs);
+  assert.equal(
+    broadQ,
+    'Python Backend Developer AND (contract OR C2C OR W2 OR 1099 OR freelance) NOT ("open to work" OR "#opentowork" OR "actively looking for a job")',
+  );
+
+  const contactPrefs = {
+    ...broadPrefs,
+    excludeOpenToWork: false,
+    recruiterContactOnly: true,
+  };
+  assert.match(buildPostsBooleanQuery('Java Developer', contactPrefs), /send resume/);
+  assert.equal(
+    buildPostsBooleanQuery('Java Developer', contactPrefs).includes('NOT ('),
+    false,
+  );
+});
+
+test('Multi-board URL builders target Indeed, Naukri, Dice, and Wellfound', () => {
+  const prefs = {
+    employmentType: 'contract',
+    timeFilter: '24h',
+    workMode: 'remote',
+    location: 'Austin, TX',
+    strictHiringPosts: false,
+    exactPhrase: false,
+    includeContractKeyword: true,
+    excludeOpenToWork: true,
+    recruiterContactOnly: false,
+    pinnedRoles: [],
+  };
+  const indeed = new URL(buildJobBoardUrl('indeed', 'Java Developer', prefs));
+  assert.equal(indeed.hostname, 'www.indeed.com');
+  assert.equal(indeed.searchParams.get('fromage'), '1');
+  assert.equal(indeed.searchParams.get('jt'), 'contract');
+  assert.equal(indeed.searchParams.get('l'), 'Austin, TX');
+
+  const naukri = new URL(buildJobBoardUrl('naukri', 'Java Developer', prefs));
+  assert.equal(naukri.hostname, 'www.naukri.com');
+  assert.equal(naukri.pathname, '/java-developer-jobs');
+  assert.equal(naukri.searchParams.get('jobAge'), '1');
+
+  const dice = new URL(buildJobBoardUrl('dice', 'Java Developer', prefs));
+  assert.equal(dice.hostname, 'www.dice.com');
+  assert.equal(dice.searchParams.get('filters.postedDate'), 'ONE');
+  assert.equal(dice.searchParams.get('filters.employmentType'), 'CONTRACTS');
+
+  const wellfound = new URL(buildJobBoardUrl('wellfound', 'Java Developer', prefs));
+  assert.equal(wellfound.hostname, 'wellfound.com');
+  assert.equal(wellfound.searchParams.get('q'), 'Java Developer');
 });
 
 test('Built dist bundle has valid MV3 manifest, icons, and minimal permissions', () => {

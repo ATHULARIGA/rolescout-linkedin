@@ -65,18 +65,25 @@ export async function loadAllState(): Promise<StorageSchema> {
     sender: { ...DEFAULT_SETTINGS.sender, ...(out.settings?.sender ?? {}) },
   };
   const savedPrefs = out.searchPrefs ?? DEFAULT_SEARCH_PREFS;
-  if ((savedPrefs.prefsVersion ?? 1) < 2) {
+  if ((savedPrefs.prefsVersion ?? 1) < 3) {
     out.searchPrefs = {
       ...DEFAULT_SEARCH_PREFS,
       ...savedPrefs,
-      strictHiringPosts: false,
-      exactPhrase: false,
-      includeContractKeyword: true,
-      prefsVersion: 2,
+      strictHiringPosts: (savedPrefs.prefsVersion ?? 1) < 2 ? false : (savedPrefs.strictHiringPosts ?? false),
+      exactPhrase: (savedPrefs.prefsVersion ?? 1) < 2 ? false : (savedPrefs.exactPhrase ?? false),
+      includeContractKeyword: savedPrefs.includeContractKeyword ?? true,
+      excludeOpenToWork: savedPrefs.excludeOpenToWork ?? true,
+      recruiterContactOnly: savedPrefs.recruiterContactOnly ?? false,
+      pinnedRoles: Array.isArray(savedPrefs.pinnedRoles) ? savedPrefs.pinnedRoles : [],
+      prefsVersion: 3,
     };
     setStoreValue('searchPrefs', out.searchPrefs).catch(() => {});
   } else {
-    out.searchPrefs = { ...DEFAULT_SEARCH_PREFS, ...savedPrefs };
+    out.searchPrefs = {
+      ...DEFAULT_SEARCH_PREFS,
+      ...savedPrefs,
+      pinnedRoles: Array.isArray(savedPrefs.pinnedRoles) ? savedPrefs.pinnedRoles : [],
+    };
   }
   return out;
 }

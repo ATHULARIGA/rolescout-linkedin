@@ -1,4 +1,5 @@
 import type {
+  JobBoardId,
   MessageTemplate,
   SearchPreferences,
   SenderProfile,
@@ -42,6 +43,10 @@ export function buildPostsBooleanQuery(
     parts.push('("full time" OR "full-time" OR permanent OR FTE)');
   }
 
+  if (prefs.recruiterContactOnly) {
+    parts.push('("send resume" OR "share resume" OR "email" OR "DM me" OR "@")');
+  }
+
   if (prefs.workMode !== 'any') {
     parts.push(prefs.workMode);
   }
@@ -51,7 +56,11 @@ export function buildPostsBooleanQuery(
     parts.push(prefs.exactPhrase ? `"${location}"` : location);
   }
 
-  return parts.join(' AND ');
+  const positive = parts.join(' AND ');
+  if (prefs.excludeOpenToWork) {
+    return `${positive} NOT ("open to work" OR "#opentowork" OR "actively looking for a job")`;
+  }
+  return positive;
 }
 
 export function buildLinkedInPostsUrl(
@@ -135,10 +144,65 @@ export function renderTemplate(
   };
 }
 
-export function openUrlInNewTab(url: string): void {
+export function buildJobBoardUrl(
+  board: JobBoardId,
+  roleTitle: string,
+  prefs: SearchPreferences,
+): string {
+  const title = roleTitle.trim();
+  const loc = prefs.location.trim();
+
+  if (board === 'indeed') {
+    const params = new URLSearchParams();
+    params.set('q', title);
+    if (loc) params.set('l', loc);
+    params.set('fromage', '1');
+    params.set('jt', prefs.employmentType === 'contract' ? 'contract' : 'fulltime');
+    return `https://www.indeed.com/jobs?${params.toString()}`;
+  }
+
+  if (board === 'naukri') {
+    const slug = title
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '');
+    const params = new URLSearchParams();
+    params.set('k', title);
+    if (loc) params.set('l', loc);
+    params.set('jobAge', '1');
+    return `https://www.naukri.com/${slug || 'software'}-jobs?${params.toString()}`;
+  }
+
+  if (board === 'dice') {
+    const params = new URLSearchParams();
+    params.set('q', title);
+    if (loc) params.set('location', loc);
+    params.set('filters.postedDate', 'ONE');
+    params.set(
+      'filters.employmentType',
+      prefs.employmentType === 'contract' ? 'CONTRACTS' : 'FULLTIME',
+    );
+    return `https://www.dice.com/jobs?${params.toString()}`;
+  }
+
+  // Wellfound (startup jobs)
+  const params = new URLSearchParams();
+  params.set('q', title);
+  return `https://wellfound.com/jobs?${params.toString()}`;
+}
+
+export function openUrlInNewTab(url: string, active = true): void {
   if (typeof chrome !== 'undefined' && chrome.tabs?.create) {
-    chrome.tabs.create({ url });
+    chrome.tabs.create({ url, active });
     return;
   }
   window.open(url, '_blank', 'noopener,noreferrer');
+}
+
+export function openMultipleUrls(urls: string[]): boolean {
+  const isExt = typeof chrome !== 'undefined' && Boolean(chrome.tabs?.create);
+  urls.forEach((url, index) => {
+    openUrlInNewTab(url, index === 0);
+  });
+  return isExt;
 }
