@@ -3,8 +3,19 @@
   "name": "RoleScout for LinkedIn",
   "short_name": "RoleScout",
   "version": "1.0.0",
-  "description": "Smart LinkedIn Jobs & Posts search launcher, Fresh Jobs timestamp feed, and outreach templates.",
+  "description": "Smart LinkedIn Jobs & Posts search launcher with strict client-side 1h/12h filtering and outreach templates.",
   "permissions": ["storage", "tabs", "sidePanel"],
+  "content_scripts": [
+    {
+      "matches": [
+        "https://www.linkedin.com/search/results/content/*",
+        "https://www.linkedin.com/jobs/search/*",
+        "https://www.linkedin.com/jobs/search-results/*"
+      ],
+      "js": ["filter.js"],
+      "run_at": "document_idle"
+    }
+  ],
   "action": {
     "default_popup": "popup.html",
     "default_title": "RoleScout for LinkedIn",

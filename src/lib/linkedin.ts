@@ -73,7 +73,13 @@ export function buildLinkedInPostsUrl(
   params.set('datePosted', '"past-24h"');
   params.set('sortBy', '"date_posted"');
   params.set('origin', 'FACETED_SEARCH');
-  return `https://www.linkedin.com/search/results/content/?${params.toString()}`;
+  const hash =
+    prefs.timeFilter === '1h'
+      ? '#rs-max-hours=1'
+      : prefs.timeFilter === '12h'
+        ? '#rs-max-hours=12'
+        : '';
+  return `https://www.linkedin.com/search/results/content/?${params.toString()}${hash}`;
 }
 
 export function buildLinkedInJobsUrl(
@@ -102,7 +108,13 @@ export function buildLinkedInJobsUrl(
     params.set('location', location);
   }
 
-  return `https://www.linkedin.com/jobs/search/?${params.toString()}`;
+  const hash =
+    prefs.timeFilter === '1h'
+      ? '#rs-max-hours=1'
+      : prefs.timeFilter === '12h'
+        ? '#rs-max-hours=12'
+        : '';
+  return `https://www.linkedin.com/jobs/search/?${params.toString()}${hash}`;
 }
 
 export interface TemplateContext {

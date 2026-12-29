@@ -1,6 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
-  AlertCircle,
   Briefcase,
   ChevronDown,
   ChevronUp,
@@ -8,19 +7,17 @@ import {
   Copy,
   ExternalLink,
   Filter,
-  Loader2,
+  Info,
   Link2,
   MapPin,
   MoreHorizontal,
   Plus,
-  RefreshCw,
   Search,
   SlidersHorizontal,
   Star,
   Trash2,
   X,
 } from 'lucide-react';
-import { formatRelativeAge } from '../lib/jobs';
 import {
   buildJobBoardUrl,
   buildLinkedInJobsUrl,
@@ -32,7 +29,6 @@ import {
 } from '../lib/linkedin';
 import type {
   EmploymentType,
-  FreshJobsResponse,
   JobBoardId,
   JobCategory,
   SearchPreferences,
@@ -44,21 +40,14 @@ import { DynamicIcon } from './Icon';
 interface SearchTabProps {
   prefs: SearchPreferences;
   categories: JobCategory[];
-  jobsApiKey: string;
   isWebApp?: boolean;
   onChangePrefs: (next: SearchPreferences) => void;
   onAddCustomRole: (title: string) => void;
   onDeleteRole: (categoryId: string, roleId: string) => void;
-  onOpenSettings: () => void;
   onNotify: (msg: string) => void;
 }
 
 const MAX_DAILY_PACK = 6;
-
-const API_BASE =
-  typeof document !== 'undefined' && document.body.dataset.context === 'webapp'
-    ? ''
-    : 'https://rolescout-linkedin.vercel.app';
 
 const TIME_OPTIONS: Array<{ value: TimeFilter; label: string }> = [
   { value: '1h', label: 'Last Hour' },
@@ -83,12 +72,10 @@ const EXTRA_BOARDS: Array<{ id: JobBoardId; label: string; hint: string }> = [
 export function SearchTab({
   prefs,
   categories,
-  jobsApiKey,
   isWebApp = false,
   onChangePrefs,
   onAddCustomRole,
   onDeleteRole,
-  onOpenSettings,
   onNotify,
 }: SearchTabProps) {
   const [customInput, setCustomInput] = useState('');
@@ -101,58 +88,6 @@ export function SearchTab({
     if (customCat?.roles.length) initial.add('custom');
     return initial;
   });
-
-  // Strict 1h / 12h / 24h live feed directly inside Search tab
-  const [feedExpanded, setFeedExpanded] = useState(true);
-  const [feedQuery, setFeedQuery] = useState('');
-  const [feedType, setFeedType] = useState<'all' | 'contract' | 'full_time'>('all');
-  const [feedLoading, setFeedLoading] = useState(false);
-  const [feedError, setFeedError] = useState<string | null>(null);
-  const [feedData, setFeedData] = useState<FreshJobsResponse | null>(null);
-
-  const fetchLiveFeed = useCallback(
-    async (opts?: {
-      q?: string;
-      win?: TimeFilter;
-      type?: 'all' | 'contract' | 'full_time';
-    }) => {
-      const q = opts?.q ?? feedQuery;
-      const win = opts?.win ?? prefs.timeFilter;
-      const typ = opts?.type ?? feedType;
-
-      setFeedLoading(true);
-      setFeedError(null);
-      try {
-        const params = new URLSearchParams();
-        if (q.trim()) params.set('q', q.trim());
-        if (prefs.location.trim()) params.set('location', prefs.location.trim());
-        params.set('window', win);
-        params.set('type', typ);
-
-        const res = await fetch(`${API_BASE}/api/jobs?${params.toString()}`, {
-          headers: jobsApiKey.trim()
-            ? { 'x-rapidapi-key': jobsApiKey.trim() }
-            : undefined,
-        });
-        const json = (await res.json().catch(() => null)) as FreshJobsResponse | null;
-        if (!res.ok || !json?.ok) {
-          throw new Error(json?.error || `Failed to load live feed (${res.status}).`);
-        }
-        setFeedData(json);
-      } catch (err) {
-        setFeedError(err instanceof Error ? err.message : 'Could not fetch live jobs.');
-      } finally {
-        setFeedLoading(false);
-      }
-    },
-    [feedQuery, feedType, prefs.timeFilter, prefs.location, jobsApiKey],
-  );
-
-  useEffect(() => {
-    fetchLiveFeed({ win: prefs.timeFilter, type: feedType });
-    // Re-run strictly whenever the Search tab's Time Filter, feed type, or API key changes.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [prefs.timeFilter, feedType, jobsApiKey]);
 
   useEffect(() => {
     if (!openMenuRoleId) return;
@@ -231,10 +166,8 @@ export function SearchTab({
   const setEmploymentType = (employmentType: EmploymentType) =>
     onChangePrefs({ ...prefs, employmentType });
 
-  const setTimeFilter = (timeFilter: TimeFilter) => {
+  const setTimeFilter = (timeFilter: TimeFilter) =>
     onChangePrefs({ ...prefs, timeFilter });
-    setFeedExpanded(true);
-  };
 
   const filteredCategories = useMemo(() => {
     const q = filterText.trim().toLowerCase();
@@ -265,32 +198,16 @@ export function SearchTab({
     const url = buildLinkedInJobsUrl(roleTitle, prefs);
     try {
       await navigator.clipboard.writeText(url);
-      onNotify(`Copied Jobs URL (${prefs.timeFilter}) — paste in Incognito for classic filtering`);
+      onNotify(`Copied Jobs URL (${prefs.timeFilter})`);
     } catch {
       onNotify('Clipboard access blocked in this context.');
     }
     setOpenMenuRoleId(null);
   };
 
-  const handleCopyJobLink = async (url: string) => {
-    try {
-      await navigator.clipboard.writeText(url);
-      onNotify('Copied job link');
-    } catch {
-      onNotify('Clipboard access blocked.');
-    }
-  };
-
-  const pillCount = (tf: TimeFilter): number | null => {
-    if (!feedData) return null;
-    if (tf === '1h') return feedData.counts.h1;
-    if (tf === '12h') return feedData.counts.h12;
-    return feedData.counts.h24;
-  };
-
   return (
     <div className={isWebApp ? 'space-y-4 p-4 md:p-5' : 'space-y-3 p-3'}>
-      {/* Main Search Card */}
+      {/* Main JobMate-style card */}
       <div className="rounded-xl border border-slate-200 bg-white p-3.5 shadow-[0_1px_2px_rgba(15,23,42,0.04)] md:p-4">
         <div className={isWebApp ? 'grid gap-4 md:grid-cols-2' : ''}>
           <div>
@@ -337,44 +254,35 @@ export function SearchTab({
           </div>
 
           <div>
-            {/* Time Filter (strictly controls Live Results below) */}
+            {/* Time Filter */}
             <div className={`${isWebApp ? 'mb-2' : 'mt-3.5 mb-2'} flex items-center justify-between`}>
               <div className="flex items-center gap-1.5 text-[13px] font-bold text-[#1d5fd6]">
                 <Clock className="h-3.5 w-3.5" />
                 <span>Time Filter</span>
               </div>
-              <span className="text-[10px] font-medium text-slate-400">
-                Strict cutoff in live feed
-              </span>
+              {prefs.timeFilter !== '24h' && (
+                <span className="flex items-center gap-1 text-[10px] font-semibold text-[#107c41]">
+                  <Info className="h-3 w-3" />
+                  Hides &gt;{prefs.timeFilter} on LinkedIn
+                </span>
+              )}
             </div>
 
             <div className="grid grid-cols-3 gap-1.5">
               {TIME_OPTIONS.map((opt) => {
                 const active = prefs.timeFilter === opt.value;
-                const count = pillCount(opt.value);
                 return (
                   <button
                     key={opt.value}
                     type="button"
                     onClick={() => setTimeFilter(opt.value)}
-                    className={`flex items-center justify-center gap-1 rounded-lg border px-1.5 py-2 text-[11.5px] font-semibold transition ${
+                    className={`rounded-lg border px-2 py-2 text-[12px] font-semibold transition ${
                       active
                         ? 'border-[#1d5fd6] bg-[#1d5fd6] text-white shadow-sm'
                         : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
                     }`}
                   >
-                    <span className="truncate">{opt.label}</span>
-                    {count !== null && (
-                      <span
-                        className={`shrink-0 rounded-full px-1.5 py-0.5 text-[9.5px] font-bold leading-none ${
-                          active
-                            ? 'bg-white/25 text-white'
-                            : 'bg-slate-200 text-slate-700'
-                        }`}
-                      >
-                        {count}
-                      </span>
-                    )}
+                    {opt.label}
                   </button>
                 );
               })}
@@ -517,221 +425,6 @@ export function SearchTab({
           </div>
         )}
 
-        {/* Inline Strict Timestamp Live Results (merged from Fresh Jobs tab!) */}
-        <div className="mt-3.5 overflow-hidden rounded-lg border border-slate-200 bg-slate-50/60">
-          <div className="flex items-center justify-between gap-2 px-3 py-2">
-            <button
-              type="button"
-              onClick={() => setFeedExpanded((v) => !v)}
-              className="flex min-w-0 flex-1 items-center gap-2 text-left"
-            >
-              <Clock className="h-3.5 w-3.5 shrink-0 text-[#107c41]" />
-              <span className="truncate text-[12.5px] font-bold text-slate-800">
-                Live Jobs · {getTimeFilterLabel(prefs.timeFilter)} Only
-              </span>
-              {feedData && (
-                <span className="shrink-0 rounded-full bg-emerald-50 px-1.5 py-0.5 text-[10px] font-bold text-[#107c41] border border-emerald-200">
-                  {feedData.jobs.length}
-                </span>
-              )}
-              {feedExpanded ? (
-                <ChevronUp className="h-3.5 w-3.5 shrink-0 text-slate-500" />
-              ) : (
-                <ChevronDown className="h-3.5 w-3.5 shrink-0 text-slate-500" />
-              )}
-            </button>
-
-            <button
-              type="button"
-              onClick={() => fetchLiveFeed()}
-              disabled={feedLoading}
-              aria-label="Refresh live jobs"
-              title="Refresh live jobs"
-              className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 hover:text-[#1d5fd6] disabled:opacity-50"
-            >
-              <RefreshCw className={`h-3 w-3 ${feedLoading ? 'animate-spin' : ''}`} />
-            </button>
-          </div>
-
-          {feedExpanded && (
-            <div className="space-y-2 border-t border-slate-200 bg-white p-2.5">
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  fetchLiveFeed({ q: feedQuery });
-                }}
-                className="flex flex-wrap gap-1.5"
-              >
-                <div className="relative min-w-[140px] flex-1">
-                  <Search className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
-                  <input
-                    id="rs-live-query"
-                    name="liveQuery"
-                    aria-label="Filter live jobs by keyword"
-                    type="text"
-                    value={feedQuery}
-                    onChange={(e) => setFeedQuery(e.target.value)}
-                    placeholder="Filter live feed (e.g. Java, Python)"
-                    className="w-full rounded-md border border-slate-200 bg-slate-50 py-1.5 pr-2.5 pl-8 text-[11.5px] outline-none focus:border-[#1d5fd6] focus:bg-white"
-                  />
-                </div>
-                <select
-                  id="rs-live-type"
-                  name="liveType"
-                  aria-label="Filter live jobs by type"
-                  value={feedType}
-                  onChange={(e) =>
-                    setFeedType(e.target.value as 'all' | 'contract' | 'full_time')
-                  }
-                  className="rs-select rounded-md border border-slate-200 bg-white py-1.5 pl-2 text-[11.5px] text-slate-700 outline-none focus:border-[#1d5fd6]"
-                >
-                  <option value="all">All Types</option>
-                  <option value="contract">Contract</option>
-                  <option value="full_time">Full-Time</option>
-                </select>
-                <button
-                  type="submit"
-                  disabled={feedLoading}
-                  className="rounded-md bg-[#107c41] px-2.5 py-1.5 text-[11.5px] font-semibold text-white hover:bg-[#0c6233] disabled:opacity-50"
-                >
-                  Go
-                </button>
-              </form>
-
-              <p className="text-[10.5px] leading-snug text-slate-500">
-                Strictly filtered by exact timestamp (<strong>{getTimeFilterLabel(prefs.timeFilter)}</strong> never shows older 2h/3h/22h jobs).{' '}
-                {feedData?.sourceMode === 'jsearch' ? (
-                  <span>Source: JSearch ({feedData.sources.join(', ')}).</span>
-                ) : (
-                  <>
-                    Sources: {feedData?.sources.join(', ') || 'Arbeitnow, Jobicy'}.{' '}
-                    <button
-                      type="button"
-                      onClick={onOpenSettings}
-                      className="font-semibold text-[#1d5fd6] hover:underline"
-                    >
-                      Add JSearch key
-                    </button>{' '}
-                    for LinkedIn/Indeed.
-                  </>
-                )}
-              </p>
-
-              {feedError && (
-                <div className="flex items-start gap-1.5 rounded-md border border-rose-200 bg-rose-50 px-2.5 py-2 text-[11px] text-rose-700">
-                  <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-                  <span>{feedError}</span>
-                </div>
-              )}
-
-              {feedLoading && !feedData && (
-                <div className="flex items-center justify-center py-5 text-[11.5px] text-slate-500">
-                  <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin text-[#1d5fd6]" />
-                  Loading {getTimeFilterLabel(prefs.timeFilter).toLowerCase()} jobs...
-                </div>
-              )}
-
-              {feedData && !feedError && feedData.jobs.length === 0 && (
-                <div className="rounded-lg border border-dashed border-slate-300 bg-slate-50 px-3 py-4 text-center space-y-2">
-                  <p className="text-[11.5px] font-semibold text-slate-700">
-                    No jobs posted in the {getTimeFilterLabel(prefs.timeFilter).toLowerCase()} match this filter.
-                  </p>
-                  <div className="flex flex-wrap justify-center gap-1.5">
-                    {prefs.timeFilter !== '12h' && feedData.counts.h12 > 0 && (
-                      <button
-                        type="button"
-                        onClick={() => setTimeFilter('12h')}
-                        className="rounded-md bg-[#107c41] px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-[#0c6233]"
-                      >
-                        Last 12 Hours ({feedData.counts.h12})
-                      </button>
-                    )}
-                    {prefs.timeFilter !== '24h' && feedData.counts.h24 > 0 && (
-                      <button
-                        type="button"
-                        onClick={() => setTimeFilter('24h')}
-                        className="rounded-md border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-100"
-                      >
-                        Last 24 Hours ({feedData.counts.h24})
-                      </button>
-                    )}
-                  </div>
-                </div>
-              )}
-
-              {feedData && !feedError && feedData.jobs.length > 0 && (
-                <div
-                  className={
-                    isWebApp
-                      ? 'grid max-h-[340px] items-start gap-2 overflow-y-auto pr-0.5 md:grid-cols-2 rs-scroll'
-                      : 'max-h-[240px] space-y-1.5 overflow-y-auto pr-0.5 rs-scroll'
-                  }
-                >
-                  {feedData.jobs.map((job) => {
-                    const ageText = formatRelativeAge(job.postedAt, feedData.generatedAt);
-                    const isUnderHour = feedData.generatedAt - job.postedAt <= 3600;
-                    return (
-                      <div
-                        key={job.id}
-                        className="rounded-lg border border-slate-200 bg-slate-50/60 p-2.5 space-y-1.5"
-                      >
-                        <div className="flex items-start justify-between gap-2">
-                          <div className="min-w-0">
-                            <p className="truncate text-[12px] font-bold text-slate-800">
-                              {job.title}
-                            </p>
-                            <p className="truncate text-[11px] text-slate-500">
-                              {job.company}
-                              {job.location ? ` · ${job.location}` : ''}
-                            </p>
-                          </div>
-                          <span
-                            className={`shrink-0 rounded-full border px-1.5 py-0.5 text-[10px] font-bold ${
-                              isUnderHour
-                                ? 'border-emerald-200 bg-emerald-50 text-[#107c41]'
-                                : 'border-blue-200 bg-blue-50 text-[#1d5fd6]'
-                            }`}
-                          >
-                            {ageText}
-                          </span>
-                        </div>
-                        <div className="flex items-center justify-between gap-1.5">
-                          <span className="flex items-center gap-1 text-[10px] text-slate-500">
-                            <span className="rounded border border-slate-200 bg-white px-1.5 py-0.5 font-semibold">
-                              {job.source}
-                            </span>
-                            <span className="rounded bg-slate-100 px-1.5 py-0.5">
-                              {job.employmentLabel}
-                            </span>
-                          </span>
-                          <div className="flex items-center gap-1">
-                            <button
-                              type="button"
-                              onClick={() => handleCopyJobLink(job.url)}
-                              aria-label={`Copy link for ${job.title}`}
-                              className="rounded border border-slate-200 bg-white p-1 text-slate-500 hover:text-[#1d5fd6]"
-                            >
-                              <Copy className="h-3 w-3" />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => openUrlInNewTab(job.url)}
-                              className="flex items-center gap-1 rounded bg-[#107c41] px-2 py-1 text-[10.5px] font-semibold text-white hover:bg-[#0c6233]"
-                            >
-                              <span>View</span>
-                              <ExternalLink className="h-2.5 w-2.5" />
-                            </button>
-                          </div>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-          )}
-        </div>
-
         {/* Daily Pack (pinned roles quick launcher) */}
         {pinnedRoles.length > 0 && (
           <div className="mt-3.5 rounded-lg border border-amber-200 bg-amber-50/60 p-2.5 space-y-2">
@@ -784,10 +477,12 @@ export function SearchTab({
         <div className="mt-4 mb-2 flex items-center justify-between">
           <div className="flex items-center gap-1.5 text-[13px] font-bold text-[#1d5fd6]">
             <Briefcase className="h-3.5 w-3.5" />
-            <span>LinkedIn Quick Launch</span>
+            <span>Job Categories</span>
           </div>
-          <span className="text-[10.5px] text-slate-400">
-            LinkedIn may show up to 24h
+          <span className="text-[11px] text-slate-400">
+            {prefs.employmentType === 'contract' ? 'Contract' : 'Full Time'} ·{' '}
+            {getTimeFilterLabel(prefs.timeFilter)}
+            {pinnedRoles.length === 0 && ' · Star roles for Daily Pack'}
           </span>
         </div>
 

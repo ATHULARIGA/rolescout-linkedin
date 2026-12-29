@@ -360,12 +360,10 @@ export default function App() {
           <SearchTab
             prefs={state.searchPrefs}
             categories={state.categories}
-            jobsApiKey={state.settings.jobsApiKey ?? ''}
             isWebApp={isWebApp}
             onChangePrefs={updateSearchPrefs}
             onAddCustomRole={addCustomRole}
             onDeleteRole={deleteRole}
-            onOpenSettings={() => setShowSettings(true)}
             onNotify={notify}
           />
         )}

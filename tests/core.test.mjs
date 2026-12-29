@@ -31,6 +31,7 @@ test('Jobs URL encodes Contract + 1h + Remote + Location + contract keyword fall
   assert.equal(url.searchParams.get('keywords'), 'Java Spring Boot Developer contract');
   assert.equal(url.searchParams.get('f_JT'), 'C');
   assert.equal(url.searchParams.get('f_TPR'), 'r3600');
+  assert.equal(url.hash, '#rs-max-hours=1');
   assert.equal(url.searchParams.get('f_WT'), '2');
   assert.equal(url.searchParams.get('sortBy'), 'DD');
   assert.equal(url.searchParams.get('location'), 'United States');
@@ -79,6 +80,7 @@ test('Jobs URL encodes Full Time + 12h + Hybrid without contract keyword', () =>
   assert.equal(url.searchParams.get('keywords'), 'React Developer');
   assert.equal(url.searchParams.get('f_JT'), 'F');
   assert.equal(url.searchParams.get('f_TPR'), 'r43200');
+  assert.equal(url.hash, '#rs-max-hours=12');
   assert.equal(url.searchParams.get('f_WT'), '3');
   assert.equal(url.searchParams.has('location'), false);
 });
@@ -305,8 +307,10 @@ test('Built dist bundle has valid MV3 manifest, icons, and minimal permissions',
   assert.ok(existsSync(resolve(distDir, manifest.action.default_popup)));
   assert.ok(existsSync(resolve(distDir, manifest.side_panel.default_path)));
   assert.ok(existsSync(resolve(distDir, manifest.background.service_worker)));
-  assert.equal(manifest.content_scripts, undefined);
+  assert.ok(existsSync(resolve(distDir, 'filter.js')));
   assert.equal(manifest.host_permissions, undefined);
+  const filterJs = readFileSync(resolve(distDir, 'filter.js'), 'utf8');
+  assert.equal(/^\s*(import|export)\s/m.test(filterJs), false, 'filter.js must be a classic IIFE script');
   for (const size of ['16', '32', '48', '128']) {
     assert.ok(existsSync(resolve(distDir, manifest.icons[size])));
   }
