@@ -105,11 +105,30 @@
     }
   }
 
-  // Capture #rs-max-hours immediately at document_start before LinkedIn strips it.
+  function readJobsTprMaxHours(): number | null {
+    if (!isJobsPage()) return null;
+    try {
+      const tpr = new URLSearchParams(window.location.search).get('f_TPR');
+      if (tpr === 'r3600') return 1;
+      if (tpr === 'r43200') return 12;
+      return null;
+    } catch {
+      return null;
+    }
+  }
+
+  // Resolve initial filter at document_start:
+  // 1. #rs-max-hours=<N> hash (Posts & direct links, captured before SPA strips it)
+  // 2. f_TPR=r3600|r43200 on LinkedIn Jobs (survives LinkedIn's 302 redirect!)
+  // 3. Tab-scoped sessionStorage fallback (survives SPA navigation)
   const initialHashHours = readHashMaxHours();
+  const initialTprHours = readJobsTprMaxHours();
   if (initialHashHours !== null) {
     saveSessionMaxHours(initialHashHours);
     activeMaxHours = initialHashHours;
+  } else if (initialTprHours !== null) {
+    saveSessionMaxHours(initialTprHours);
+    activeMaxHours = initialTprHours;
   } else {
     activeMaxHours = readSessionMaxHours();
   }
@@ -182,11 +201,14 @@
       if (fallback !== null) return fallback;
     }
 
-    // Fallback: inspect short lines near the top of the card (handles SDUI class changes).
-    const lines = (card.textContent || '').split('\n').slice(0, 16);
-    for (const line of lines) {
-      const stripped = line.replace(/[•·]/g, ' ').trim();
-      if (stripped.length > 0 && stripped.length <= 18) {
+    // Fallback: inspect short leaf elements near the top of the card (no layout thrash, SDUI-safe).
+    const leafEls = Array.from(
+      card.querySelectorAll<HTMLElement>('time, span[aria-hidden="true"], span, p'),
+    ).slice(0, 35);
+    for (const el of leafEls) {
+      if (el.children.length > 0) continue;
+      const stripped = (el.textContent ?? '').replace(/[•·]/g, ' ').trim();
+      if (stripped.length > 0 && stripped.length <= 20) {
         const parsed = parseAgeInHours(stripped);
         if (parsed !== null) return parsed;
       }
