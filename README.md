@@ -10,8 +10,9 @@ A clean, lightweight **Manifest V3 browser extension** and **companion web app**
 
 ## Features
 
-### Search (LinkedIn Jobs & Posts)
-- **Filters**: `Contract` / `Full Time` toggle and `Last Hour` / `Last 12 Hours` / `Last 24 Hours` selector.
+### Search (LinkedIn Jobs & Posts + Strict Live Feed)
+- **Filters**: `Contract` / `Full Time` toggle and `Last Hour` / `Last 12 Hours` / `Last 24 Hours` selector (with live counts).
+- **Live Jobs Feed (inline in Search)**: Powered by `GET /api/jobs` with strict `postedAt` Unix-timestamp filtering — selecting **Last Hour** shows **only `<= 60m` jobs** (never 2h/3h/22h jobs). Uses live public boards (**Arbeitnow** & **Jobicy**) out of the box, plus optional **RapidAPI JSearch** key in Settings for LinkedIn/Indeed/Glassdoor.
 - **Location & Mode** (collapsible): Optional location, work mode (`Any`, `Remote`, `Hybrid`, `On-site`), and query toggles:
   - *Exclude `#opentowork` posts* (on by default — uses simple single-term `NOT #opentowork`, since LinkedIn breaks on grouped `NOT (...)` phrases).
   - *Prioritize recruiter contact / resume instructions* (off by default — adds `send resume`, `email`, `DM me`, `@`).

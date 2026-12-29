@@ -2,7 +2,7 @@ export type EmploymentType = 'contract' | 'full_time';
 export type TimeFilter = '1h' | '12h' | '24h';
 export type WorkMode = 'any' | 'remote' | 'hybrid' | 'onsite';
 export type JobBoardId = 'indeed' | 'naukri' | 'dice' | 'wellfound';
-export type MainTab = 'search' | 'jobs' | 'templates';
+export type MainTab = 'search' | 'templates';
 
 export interface FreshJobItem {
   id: string;

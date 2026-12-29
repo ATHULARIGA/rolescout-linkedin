@@ -346,7 +346,7 @@ const downloadPageHtml = `<!doctype html>
 
       <h1>Download &amp; set up in 3 steps</h1>
       <p class="lead">
-        LinkedIn Jobs &amp; Posts search launcher, Fresh Jobs exact-timestamp feed, and outreach templates.
+        LinkedIn Jobs &amp; Posts search launcher with strict 1h/12h/24h live results and outreach templates.
       </p>
 
       <a class="download-btn" href="./${zipName}" download>

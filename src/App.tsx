@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Download, Moon, PanelRightOpen, Settings, Sun } from 'lucide-react';
-import { FreshJobsTab } from './components/FreshJobsTab';
 import { SearchTab } from './components/SearchTab';
 import { SettingsModal } from './components/SettingsModal';
 import { TemplatesTab } from './components/TemplatesTab';
@@ -321,11 +320,10 @@ export default function App() {
       </header>
 
       {/* Primary Tabs */}
-      <nav className="grid grid-cols-3 border-b border-slate-200 bg-white">
+      <nav className="grid grid-cols-2 border-b border-slate-200 bg-white">
         {(
           [
             { id: 'search', label: 'Search' },
-            { id: 'jobs', label: isWebApp ? 'Fresh Jobs' : 'Fresh' },
             { id: 'templates', label: 'Templates' },
           ] as Array<{ id: MainTab; label: string }>
         ).map((item) => {
@@ -362,24 +360,11 @@ export default function App() {
           <SearchTab
             prefs={state.searchPrefs}
             categories={state.categories}
+            jobsApiKey={state.settings.jobsApiKey ?? ''}
             isWebApp={isWebApp}
             onChangePrefs={updateSearchPrefs}
             onAddCustomRole={addCustomRole}
             onDeleteRole={deleteRole}
-            onOpenFreshJobs={() => {
-              setTab('jobs');
-              scrollMainTop();
-            }}
-            onNotify={notify}
-          />
-        )}
-
-        {tab === 'jobs' && (
-          <FreshJobsTab
-            initialTimeFilter={state.searchPrefs.timeFilter}
-            initialLocation={state.searchPrefs.location}
-            jobsApiKey={state.settings.jobsApiKey ?? ''}
-            isWebApp={isWebApp}
             onOpenSettings={() => setShowSettings(true)}
             onNotify={notify}
           />
