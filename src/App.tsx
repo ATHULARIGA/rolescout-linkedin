@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Download, PanelRightOpen, Settings } from 'lucide-react';
+import { Download, Moon, PanelRightOpen, Settings, Sun } from 'lucide-react';
 import { FreshJobsTab } from './components/FreshJobsTab';
 import { SearchTab } from './components/SearchTab';
 import { SettingsModal } from './components/SettingsModal';
@@ -78,6 +78,32 @@ export default function App() {
   useEffect(() => {
     loadAllState().then(setState);
   }, []);
+
+  const isDark = state?.settings.theme === 'dark';
+
+  useEffect(() => {
+    if (!state) return;
+    document.documentElement.classList.toggle('dark', isDark);
+    try {
+      window.localStorage.setItem('rolescout:theme', isDark ? 'dark' : 'light');
+    } catch {
+      // Ignore storage restrictions.
+    }
+  }, [state, isDark]);
+
+  const handleToggleTheme = () => {
+    setState((prev) => {
+      if (!prev) return prev;
+      const nextTheme: 'light' | 'dark' =
+        prev.settings.theme === 'dark' ? 'light' : 'dark';
+      const nextSettings: ExtensionSettings = {
+        ...prev.settings,
+        theme: nextTheme,
+      };
+      setStoreValue('settings', nextSettings);
+      return { ...prev, settings: nextSettings };
+    });
+  };
 
   useEffect(() => {
     if (!isWebApp) return;
@@ -259,6 +285,16 @@ export default function App() {
               <span>Install App</span>
             </button>
           )}
+
+          <button
+            type="button"
+            onClick={handleToggleTheme}
+            title={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
+            aria-label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
+            className="rounded-lg p-1.5 text-slate-500 transition hover:bg-slate-100 hover:text-slate-800"
+          >
+            {isDark ? <Sun className="h-4 w-4 text-amber-400" /> : <Moon className="h-4 w-4" />}
+          </button>
 
           {isPopup && (
             <button

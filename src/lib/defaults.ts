@@ -21,6 +21,7 @@ export const DEFAULT_SEARCH_PREFS: SearchPreferences = {
 
 export const DEFAULT_SETTINGS: ExtensionSettings = {
   jobsApiKey: '',
+  theme: 'light',
   sender: {
     name: '',
     title: 'Technical Recruiter',

@@ -88,6 +88,7 @@ export interface SenderProfile {
 
 export interface ExtensionSettings {
   jobsApiKey?: string;
+  theme?: 'light' | 'dark';
   sender: SenderProfile;
 }
 

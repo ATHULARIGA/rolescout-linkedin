@@ -25,6 +25,7 @@ export function SettingsModal({
 }: SettingsModalProps) {
   const [draft, setDraft] = useState<ExtensionSettings>(() => ({
     jobsApiKey: settings.jobsApiKey ?? '',
+    theme: settings.theme ?? 'light',
     sender: { ...settings.sender },
   }));
   const [showKey, setShowKey] = useState(false);

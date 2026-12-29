@@ -62,6 +62,7 @@ export async function loadAllState(): Promise<StorageSchema> {
   const out = Object.fromEntries(entries) as unknown as StorageSchema;
   out.settings = {
     jobsApiKey: out.settings?.jobsApiKey ?? '',
+    theme: out.settings?.theme === 'dark' ? 'dark' : 'light',
     sender: { ...DEFAULT_SETTINGS.sender, ...(out.settings?.sender ?? {}) },
   };
   const savedPrefs = out.searchPrefs ?? DEFAULT_SEARCH_PREFS;

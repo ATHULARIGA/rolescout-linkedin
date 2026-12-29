@@ -315,6 +315,23 @@ const downloadPageHtml = `<!doctype html>
         .card { padding: 24px 18px 20px; }
         h1 { font-size: 24px; }
       }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #0b1220;
+          --card: #111827;
+          --border: #263349;
+          --text: #f1f5f9;
+          --muted: #94a3b8;
+        }
+        .brand-name { color: #60a5fa; }
+        .steps { background: #162033; }
+        .steps-title { color: #60a5fa; }
+        .step { color: #e2e8f0; }
+        code { background: #1e293b; color: #bfdbfe; }
+        .copy-btn { background: #111827; border-color: #334155; color: #cbd5e1; }
+        .footer { border-top-color: #1e293b; }
+        .footer a { color: #60a5fa; }
+      }
     </style>
   </head>
   <body>
