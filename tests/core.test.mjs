@@ -96,9 +96,9 @@ test('Posts Boolean query defaults broad and supports strict/exact mode', () => 
   const broadQ = buildPostsBooleanQuery('Python Backend Developer', broadPrefs);
   assert.equal(
     broadQ,
-    'Python Backend Developer AND (contract OR C2C OR W2 OR 1099 OR freelance)',
+    'Python Backend Developer AND (contract OR C2C OR W2)',
   );
-  assert.equal(broadQ.includes('"Python Backend Developer"'), false);
+  assert.equal(broadQ.includes('NOT '), false);
 
   const strictPrefs = {
     employmentType: 'contract',
@@ -249,7 +249,7 @@ test('Posts Boolean query applies noise filter and recruiter contact preset', ()
   const broadQ = buildPostsBooleanQuery('Python Backend Developer', broadPrefs);
   assert.equal(
     broadQ,
-    'Python Backend Developer AND (contract OR C2C OR W2 OR 1099 OR freelance) NOT #opentowork',
+    'Python Backend Developer AND (contract OR C2C OR W2) NOT #opentowork',
   );
 
   const contactPrefs = {

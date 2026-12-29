@@ -38,7 +38,7 @@ export function buildPostsBooleanQuery(
   }
 
   if (prefs.employmentType === 'contract') {
-    parts.push('(contract OR C2C OR W2 OR 1099 OR freelance)');
+    parts.push('(contract OR C2C OR W2)');
   } else {
     parts.push('("full time" OR "full-time" OR permanent OR FTE)');
   }
@@ -58,7 +58,7 @@ export function buildPostsBooleanQuery(
 
   const positive = parts.join(' AND ');
   if (prefs.excludeOpenToWork) {
-    // Keep NOT ungrouped and single-token: LinkedIn Content Search breaks on grouped NOT (...) with quoted phrases.
+    // Optional single-term NOT (off by default — LinkedIn can return 0 results with some OR chains).
     return `${positive} NOT #opentowork`;
   }
   return positive;

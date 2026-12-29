@@ -13,10 +13,10 @@ export const DEFAULT_SEARCH_PREFS: SearchPreferences = {
   strictHiringPosts: false,
   exactPhrase: false,
   includeContractKeyword: true,
-  excludeOpenToWork: true,
+  excludeOpenToWork: false,
   recruiterContactOnly: false,
   pinnedRoles: [],
-  prefsVersion: 3,
+  prefsVersion: 4,
 };
 
 export const DEFAULT_SETTINGS: ExtensionSettings = {
