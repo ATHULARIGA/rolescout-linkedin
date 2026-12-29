@@ -160,14 +160,14 @@
       return n * 720;
     }
 
-    // Posts-style compact age token: "5m •", "2h •", "1d"
-    const compactMatch = cleaned.match(/^(\d+)\s*(s|m|h|d|w|mo|yr)\b/i);
+    // Posts-style compact age token: "5m •", "2h •", "2hr •", "1d"
+    const compactMatch = cleaned.match(/^(\d+)\s*(sec|min|hrs|hr|mo|yr|s|m|h|d|w)\b/i);
     if (compactMatch) {
       const n = Number(compactMatch[1]);
       const unit = compactMatch[2].toLowerCase();
-      if (unit === 's') return n / 3600;
-      if (unit === 'm') return n / 60;
-      if (unit === 'h') return n;
+      if (unit === 's' || unit === 'sec') return n / 3600;
+      if (unit === 'm' || unit === 'min') return n / 60;
+      if (unit === 'h' || unit === 'hr' || unit === 'hrs') return n;
       if (unit === 'd') return n * 24;
       if (unit === 'w') return n * 168;
       if (unit === 'mo') return n * 720;
@@ -201,14 +201,27 @@
       if (fallback !== null) return fallback;
     }
 
-    // Fallback: inspect short leaf elements near the top of the card (no layout thrash, SDUI-safe).
+    // Fallback 1: look right next to LinkedIn's "Visibility: Global/Connections" icon in the header.
+    const visEl = card.querySelector<HTMLElement>(
+      '[aria-label*="Visibility" i], [alt*="Visibility" i], img[alt*="Visible" i]',
+    );
+    if (visEl?.parentElement) {
+      const headerText = (visEl.parentElement.textContent ?? '').replace(/[•·]/g, ' ').trim();
+      const tokens = headerText.split(/\s+/);
+      for (const tok of tokens) {
+        const parsed = parseAgeInHours(tok);
+        if (parsed !== null) return parsed;
+      }
+    }
+
+    // Fallback 2: inspect short leaf elements near the top of the card (no layout thrash, SDUI-safe).
     const leafEls = Array.from(
-      card.querySelectorAll<HTMLElement>('time, span[aria-hidden="true"], span, p'),
-    ).slice(0, 35);
+      card.querySelectorAll<HTMLElement>('time, span[aria-hidden="true"], span, p, div'),
+    ).slice(0, 60);
     for (const el of leafEls) {
       if (el.children.length > 0) continue;
       const stripped = (el.textContent ?? '').replace(/[•·]/g, ' ').trim();
-      if (stripped.length > 0 && stripped.length <= 20) {
+      if (stripped.length > 0 && stripped.length <= 24) {
         const parsed = parseAgeInHours(stripped);
         if (parsed !== null) return parsed;
       }
@@ -265,14 +278,56 @@
     return deduplicateTopLevel(Array.from(candidates));
   }
 
+  function getFeedPostHeadings(root: ParentNode): HTMLElement[] {
+    return Array.from(root.querySelectorAll<HTMLElement>('h2')).filter(
+      (h2) => (h2.textContent ?? '').trim().toLowerCase() === 'feed post',
+    );
+  }
+
+  /**
+   * Finds the exact outermost card element for each post on LinkedIn's new SDUI Posts UI,
+   * where posts do NOT have legacy feed-shared-update-v2 / role="listitem" / data-urn attrs.
+   * Each post has a single <h2>Feed post</h2> heading, so walking up while the ancestor
+   * still contains only that 1 heading yields the exact post wrapper regardless of class names.
+   */
+  function collectPostCardsByHeading(): HTMLElement[] {
+    const main = document.querySelector<HTMLElement>('main') ?? document.body;
+    const allHeadings = getFeedPostHeadings(main);
+    if (allHeadings.length === 0) return [];
+
+    const cards: HTMLElement[] = [];
+    for (const h2 of allHeadings) {
+      let node: HTMLElement = h2;
+      let parent = node.parentElement;
+      while (
+        parent &&
+        parent !== document.body &&
+        parent.tagName !== 'MAIN' &&
+        parent.getAttribute('role') !== 'region'
+      ) {
+        const headingCount = getFeedPostHeadings(parent).length;
+        if (headingCount > 1) break;
+        node = parent;
+        parent = node.parentElement;
+      }
+      if (node !== h2) {
+        cards.push(node);
+      }
+    }
+    return deduplicateTopLevel(cards);
+  }
+
   function collectCards(): HTMLElement[] {
     if (isPostsPage()) {
-      const nodes = Array.from(
+      const legacyNodes = Array.from(
         document.querySelectorAll<HTMLElement>(
           'main div.feed-shared-update-v2, main ul > li.artdeco-card, main [role="listitem"], main [data-urn^="urn:li:activity:"]',
         ),
       );
-      return deduplicateTopLevel(nodes);
+      const legacy = deduplicateTopLevel(legacyNodes);
+      if (legacy.length > 0) return legacy;
+
+      return collectPostCardsByHeading();
     }
 
     if (isJobsPage()) {
@@ -390,6 +445,8 @@
       nextText = `RoleScout: No ≤ ${activeMaxHours}h results here (${hiddenCount} older hidden)`;
     } else if (hiddenCount > 0) {
       nextText = `RoleScout: ≤ ${activeMaxHours}h only (${hiddenCount} older hidden)`;
+    } else if (totalCards > 0) {
+      nextText = `RoleScout: ≤ ${activeMaxHours}h only (${totalCards} shown)`;
     } else {
       nextText = `RoleScout: ≤ ${activeMaxHours}h filter active`;
     }
