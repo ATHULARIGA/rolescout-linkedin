@@ -513,13 +513,13 @@
 
     let nextText: string;
     if (totalCards > 0 && hiddenCount === totalCards) {
-      nextText = `RoleScout: No ≤ ${activeMaxHours}h results here (${hiddenCount} older hidden)`;
+      nextText = `RoleScout: No < ${activeMaxHours}h results here (${hiddenCount} older hidden)`;
     } else if (hiddenCount > 0) {
-      nextText = `RoleScout: ≤ ${activeMaxHours}h only (${hiddenCount} older hidden)`;
+      nextText = `RoleScout: < ${activeMaxHours}h only (${hiddenCount} older hidden)`;
     } else if (totalCards > 0) {
-      nextText = `RoleScout: ≤ ${activeMaxHours}h only (${totalCards} shown)`;
+      nextText = `RoleScout: < ${activeMaxHours}h only (${totalCards} shown)`;
     } else {
-      nextText = `RoleScout: ≤ ${activeMaxHours}h filter active`;
+      nextText = `RoleScout: < ${activeMaxHours}h filter active`;
     }
 
     if (nextText !== lastPillText) {
@@ -540,7 +540,7 @@
     for (const { el: card, ageHours } of cards) {
       if (ageHours !== null) {
         parsedCount += 1;
-        if (ageHours > activeMaxHours) {
+        if (ageHours >= activeMaxHours) {
           card.dataset.rsHidden = '1';
           card.style.setProperty('display', 'none', 'important');
           hiddenCount += 1;
