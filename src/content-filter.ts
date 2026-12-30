@@ -246,10 +246,23 @@
     return nodes.filter((el) => !nodes.some((other) => other !== el && other.contains(el)));
   }
 
+  function isVisuallyHidden(el: HTMLElement): boolean {
+    const cls = el.className;
+    if (typeof cls === 'string' && /(sr-only|visually-hidden|a11y-text|offscreen)/i.test(cls)) {
+      return true;
+    }
+    return false;
+  }
+
   /**
    * Finds the exact outermost job card wrapper on LinkedIn's newer SDUI Jobs UI
    * (/jobs/search-results/), where cards do NOT use legacy <li>, role="listitem",
-   * or data-job-id attributes and timestamps can be bare text nodes mixed with sibling spans/svgs.
+   * or data-job-id attributes.
+   *
+   * Important: LinkedIn renders BOTH an sr-only "Posted X hours ago" span AND a visible
+   * "X hours ago" span inside each card. We anchor on visible/primary timestamp nodes and
+   * resolve each card's own wrapper ([role="button"], or the nearest ancestor with <= 1
+   * distinct card dismiss/job container) so paired sr-only + visible spans never cancel each other out.
    */
   function collectJobCardsFallback(): HTMLElement[] {
     const main = document.querySelector<HTMLElement>('main') ?? document.body;
@@ -270,6 +283,7 @@
 
       const host = textNode.parentElement;
       if (!host || seenHosts.has(host)) continue;
+      if (isVisuallyHidden(host)) continue;
       if (
         host.closest(
           '.jobs-search__job-details, .jobs-details, [data-view-name*="job-details"], script, style, noscript',
@@ -288,22 +302,51 @@
 
     if (agoHosts.length === 0) return [];
 
-    const cards: HTMLElement[] = [];
+    // First pass: prefer enclosing [role="button"] / [role="listitem"] / li card wrapper directly.
+    const directCards: HTMLElement[] = [];
+    const unresolvedHosts: HTMLElement[] = [];
     for (const host of agoHosts) {
-      let node: HTMLElement = host;
-      let parent = node.parentElement;
-      while (parent && parent !== document.body && parent !== main) {
-        const countInside = agoHosts.filter((other) => parent!.contains(other)).length;
-        if (countInside > 1) break;
-        node = parent;
-        parent = node.parentElement;
-      }
-      if (node !== host && (node.textContent || '').length < 1200) {
-        cards.push(node);
+      const card = host.closest<HTMLElement>(
+        '[role="button"], [role="listitem"], li, [data-view-name*="job-card"], [data-job-id], [data-occludable-job-id]',
+      );
+      if (
+        card &&
+        card !== main &&
+        card !== document.body &&
+        (card.textContent || '').length < 1500 &&
+        !card.closest('.jobs-search__job-details, .jobs-details, [data-view-name*="job-details"]')
+      ) {
+        directCards.push(card);
+      } else {
+        unresolvedHosts.push(host);
       }
     }
 
-    return deduplicateTopLevel(cards);
+    // Second pass: walk up from any remaining hosts, ignoring sibling sr-only/visible duplicate
+    // timestamps by counting distinct card heights/parents instead of raw node count.
+    const walkedCards: HTMLElement[] = [];
+    for (const host of unresolvedHosts) {
+      let node: HTMLElement = host;
+      let parent = node.parentElement;
+      while (parent && parent !== document.body && parent !== main) {
+        // Stop once the ancestor holds more than 1 job card (approx 2+ distinct timestamps > 40px apart
+        // vertically, or > 1 dismiss button).
+        const others = unresolvedHosts.filter((other) => parent!.contains(other));
+        const hasMultipleRows = others.some((other) => {
+          const r1 = host.getBoundingClientRect();
+          const r2 = other.getBoundingClientRect();
+          return Math.abs(r1.top - r2.top) > 40;
+        });
+        if (hasMultipleRows) break;
+        node = parent;
+        parent = node.parentElement;
+      }
+      if (node !== host && (node.textContent || '').length < 1500) {
+        walkedCards.push(node);
+      }
+    }
+
+    return deduplicateTopLevel([...directCards, ...walkedCards]);
   }
 
   function getFeedPostHeadings(root: ParentNode): HTMLElement[] {
@@ -365,7 +408,9 @@
         ),
       );
       const filteredClassic = deduplicateTopLevel(classic).filter(
-        (el) => !el.closest('.jobs-search__job-details, .jobs-details'),
+        (el) =>
+          !el.closest('.jobs-search__job-details, .jobs-details') &&
+          getJobCardAgeHours(el) !== null,
       );
       if (filteredClassic.length > 0) return filteredClassic;
       return collectJobCardsFallback();
