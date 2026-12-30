@@ -254,23 +254,28 @@
     return false;
   }
 
+  interface CollectedCard {
+    el: HTMLElement;
+    ageHours: number | null;
+  }
+
   /**
-   * Finds the exact outermost job card wrapper on LinkedIn's newer SDUI Jobs UI
-   * (/jobs/search-results/), where cards do NOT use legacy <li>, role="listitem",
-   * or data-job-id attributes.
-   *
-   * Important: LinkedIn renders BOTH an sr-only "Posted X hours ago" span AND a visible
-   * "X hours ago" span inside each card. We anchor on visible/primary timestamp nodes and
-   * resolve each card's own wrapper ([role="button"], or the nearest ancestor with <= 1
-   * distinct card dismiss/job container) so paired sr-only + visible spans never cancel each other out.
+   * Finds every job card on LinkedIn's newer SDUI Jobs UI (/jobs/search-results/)
+   * and returns the card wrapper paired with its ALREADY-PARSED ageHours.
    */
-  function collectJobCardsFallback(): HTMLElement[] {
+  function collectJobCardsFallback(): CollectedCard[] {
     const main = document.querySelector<HTMLElement>('main') ?? document.body;
     const mainRect = main.getBoundingClientRect();
     const isTwoColumn = mainRect.width >= 760;
     const splitX = mainRect.left + mainRect.width * 0.48;
 
-    const agoHosts: HTMLElement[] = [];
+    interface AgoAnchor {
+      host: HTMLElement;
+      ageHours: number;
+      top: number;
+    }
+
+    const anchors: AgoAnchor[] = [];
     const seenHosts = new Set<HTMLElement>();
     const walker = document.createTreeWalker(main, NodeFilter.SHOW_TEXT);
     let textNode: Node | null;
@@ -279,7 +284,8 @@
       const raw = (textNode.textContent ?? '').trim();
       if (!raw || raw.length > 60) continue;
       if (!/\bago\b/i.test(raw) && !/^(posted\s+)?(just now|now)\b/i.test(raw)) continue;
-      if (parseAgeInHours(raw) === null) continue;
+      const ageHours = parseAgeInHours(raw);
+      if (ageHours === null) continue;
 
       const host = textNode.parentElement;
       if (!host || seenHosts.has(host)) continue;
@@ -291,62 +297,55 @@
       ) {
         continue;
       }
+      const rect = host.getBoundingClientRect();
       // On desktop two-column layout, ignore the right-hand job detail pane timestamp.
-      if (isTwoColumn) {
-        const rect = host.getBoundingClientRect();
-        if (rect.width > 0 && rect.left > splitX) continue;
-      }
+      if (isTwoColumn && rect.width > 0 && rect.left > splitX) continue;
       seenHosts.add(host);
-      agoHosts.push(host);
+      anchors.push({ host, ageHours, top: rect.top });
     }
 
-    if (agoHosts.length === 0) return [];
+    if (anchors.length === 0) return [];
 
-    // First pass: prefer enclosing [role="button"] / [role="listitem"] / li card wrapper directly.
-    const directCards: HTMLElement[] = [];
-    const unresolvedHosts: HTMLElement[] = [];
-    for (const host of agoHosts) {
-      const card = host.closest<HTMLElement>(
+    // Resolve each anchor to its outermost single-job-card wrapper.
+    const cardMap = new Map<HTMLElement, number>();
+    for (const anchor of anchors) {
+      const direct = anchor.host.closest<HTMLElement>(
         '[role="button"], [role="listitem"], li, [data-view-name*="job-card"], [data-job-id], [data-occludable-job-id]',
       );
+      let card: HTMLElement | null = null;
       if (
-        card &&
-        card !== main &&
-        card !== document.body &&
-        (card.textContent || '').length < 1500 &&
-        !card.closest('.jobs-search__job-details, .jobs-details, [data-view-name*="job-details"]')
+        direct &&
+        direct !== main &&
+        direct !== document.body &&
+        (direct.textContent || '').length < 1500 &&
+        !direct.closest('.jobs-search__job-details, .jobs-details, [data-view-name*="job-details"]')
       ) {
-        directCards.push(card);
+        card = direct;
       } else {
-        unresolvedHosts.push(host);
+        let node: HTMLElement = anchor.host;
+        let parent = node.parentElement;
+        while (parent && parent !== document.body && parent !== main) {
+          const hasMultipleRows = anchors.some(
+            (other) => parent!.contains(other.host) && Math.abs(anchor.top - other.top) > 40,
+          );
+          if (hasMultipleRows) break;
+          if ((parent.textContent || '').length >= 1500) break;
+          node = parent;
+          parent = node.parentElement;
+        }
+        card = node;
+      }
+
+      if (card && !cardMap.has(card)) {
+        cardMap.set(card, anchor.ageHours);
       }
     }
 
-    // Second pass: walk up from any remaining hosts, ignoring sibling sr-only/visible duplicate
-    // timestamps by counting distinct card heights/parents instead of raw node count.
-    const walkedCards: HTMLElement[] = [];
-    for (const host of unresolvedHosts) {
-      let node: HTMLElement = host;
-      let parent = node.parentElement;
-      while (parent && parent !== document.body && parent !== main) {
-        // Stop once the ancestor holds more than 1 job card (approx 2+ distinct timestamps > 40px apart
-        // vertically, or > 1 dismiss button).
-        const others = unresolvedHosts.filter((other) => parent!.contains(other));
-        const hasMultipleRows = others.some((other) => {
-          const r1 = host.getBoundingClientRect();
-          const r2 = other.getBoundingClientRect();
-          return Math.abs(r1.top - r2.top) > 40;
-        });
-        if (hasMultipleRows) break;
-        node = parent;
-        parent = node.parentElement;
-      }
-      if (node !== host && (node.textContent || '').length < 1500) {
-        walkedCards.push(node);
-      }
-    }
-
-    return deduplicateTopLevel([...directCards, ...walkedCards]);
+    // Deduplicate nested elements (keep outermost card container)
+    const entries = Array.from(cardMap.entries()).map(([el, ageHours]) => ({ el, ageHours }));
+    return entries.filter(
+      (entry) => !entries.some((other) => other.el !== entry.el && other.el.contains(entry.el)),
+    );
   }
 
   function getFeedPostHeadings(root: ParentNode): HTMLElement[] {
@@ -388,7 +387,7 @@
     return deduplicateTopLevel(cards);
   }
 
-  function collectCards(): HTMLElement[] {
+  function collectCards(): CollectedCard[] {
     if (isPostsPage()) {
       const legacyNodes = Array.from(
         document.querySelectorAll<HTMLElement>(
@@ -396,9 +395,8 @@
         ),
       );
       const legacy = deduplicateTopLevel(legacyNodes);
-      if (legacy.length > 0) return legacy;
-
-      return collectPostCardsByHeading();
+      const list = legacy.length > 0 ? legacy : collectPostCardsByHeading();
+      return list.map((el) => ({ el, ageHours: getPostCardAgeHours(el) }));
     }
 
     if (isJobsPage()) {
@@ -407,11 +405,10 @@
           'li.scaffold-layout__list-item, li.jobs-search-results__list-item, div[data-job-id], li[data-occludable-job-id]',
         ),
       );
-      const filteredClassic = deduplicateTopLevel(classic).filter(
-        (el) =>
-          !el.closest('.jobs-search__job-details, .jobs-details') &&
-          getJobCardAgeHours(el) !== null,
-      );
+      const filteredClassic = deduplicateTopLevel(classic)
+        .filter((el) => !el.closest('.jobs-search__job-details, .jobs-details'))
+        .map((el) => ({ el, ageHours: getJobCardAgeHours(el) }))
+        .filter((entry) => entry.ageHours !== null);
       if (filteredClassic.length > 0) return filteredClassic;
       return collectJobCardsFallback();
     }
@@ -477,6 +474,7 @@
       observer?.disconnect();
       observer = null;
       document.querySelectorAll<HTMLElement>('[data-rs-hidden="1"]').forEach((el) => {
+        el.style.removeProperty('display');
         delete el.dataset.rsHidden;
       });
       pill.remove();
@@ -539,18 +537,16 @@
     let parsedCount = 0;
     let hiddenCount = 0;
 
-    for (const card of cards) {
-      const ageHours = isPostsPage()
-        ? getPostCardAgeHours(card)
-        : getJobCardAgeHours(card);
-
+    for (const { el: card, ageHours } of cards) {
       if (ageHours !== null) {
         parsedCount += 1;
         if (ageHours > activeMaxHours) {
           card.dataset.rsHidden = '1';
+          card.style.setProperty('display', 'none', 'important');
           hiddenCount += 1;
         } else if (card.dataset.rsHidden === '1') {
           // Only un-hide if a recycled card genuinely shows a fresh timestamp.
+          card.style.removeProperty('display');
           delete card.dataset.rsHidden;
         }
       } else if (card.dataset.rsHidden === '1') {
